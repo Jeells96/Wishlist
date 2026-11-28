@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#6d5efc" />
   <title>Wishlist</title>
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- Name gate -->
@@ -73,6 +73,7 @@
           <button class="btn btn-share btn-sm" id="shareListBtn">🔗 Share my list</button>
         </div>
         <div id="managedActions" class="managed-actions hidden">
+          <button class="btn btn-share btn-sm" id="giftCoordBtn">🤝 Gift coordination</button>
           <button class="btn btn-ghost btn-sm" id="renameListBtn">✏️ Rename list</button>
           <button class="btn btn-danger btn-sm" id="deleteListBtn">🗑 Delete list</button>
         </div>
@@ -143,6 +144,7 @@
           <button class="btn btn-primary" id="addIdeaBtn">💡 Add idea</button>
         </div>
         <p class="muted collab-note">🤝 You're collaborating with everyone except the owner. They can't see any of this — not the status, the notes, or ideas you add.</p>
+        <p id="ownerNote" class="owner-note hidden">👀 You manage this list, so you can see everything here — including what other people have claimed and said.</p>
 
         <form id="addIdeaForm" class="card add-form hidden">
           <p class="muted" style="margin-top:0">Add a gift idea that isn't on their list. Only collaborators see it.</p>
@@ -174,8 +176,23 @@
     </main>
   </div>
 
+  <!-- Reusable modal (replaces browser prompt dialogs) -->
+  <div id="modal" class="modal-overlay hidden">
+    <div class="modal" role="dialog" aria-modal="true">
+      <h3 id="modalTitle"></h3>
+      <p id="modalHint" class="muted modal-hint hidden"></p>
+      <form id="modalForm">
+        <div id="modalFields"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="modalCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="modalSubmit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>

@@ -73,6 +73,61 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add("hidden"), 2200);
 }
+// ---------------------------------------------------------------------------
+// Modal — a friendlier replacement for window.prompt()
+// Resolves with { key: value } or null if cancelled.
+// ---------------------------------------------------------------------------
+function openModal({ title, hint, fields, submit = "Save" }) {
+  return new Promise((resolve) => {
+    const overlay = $("#modal"), form = $("#modalForm"), box = $("#modalFields");
+    $("#modalTitle").textContent = title;
+    const hintEl = $("#modalHint");
+    hintEl.textContent = hint || "";
+    hintEl.classList.toggle("hidden", !hint);
+    box.innerHTML = "";
+    fields.forEach((f) => {
+      const wrap = el("div", "field");
+      wrap.appendChild(el("label", null, esc(f.label)));
+      const inp = el(f.type === "textarea" ? "textarea" : "input");
+      if (f.type === "textarea") inp.rows = 3;
+      else inp.type = f.type || "text";
+      if (f.type === "number") { inp.min = "0"; inp.step = "0.01"; }
+      inp.value = f.value ?? "";
+      if (f.placeholder) inp.placeholder = f.placeholder;
+      if (f.required) inp.required = true;
+      inp.dataset.key = f.key;
+      wrap.appendChild(inp);
+      box.appendChild(wrap);
+    });
+    $("#modalSubmit").textContent = submit;
+    overlay.classList.remove("hidden");
+    const first = box.querySelector("input, textarea");
+    if (first) setTimeout(() => { first.focus(); first.select?.(); }, 40);
+
+    const close = (result) => {
+      overlay.classList.add("hidden");
+      form.onsubmit = null; $("#modalCancel").onclick = null;
+      overlay.onclick = null; document.onkeydown = null;
+      resolve(result);
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const out = {};
+      box.querySelectorAll("[data-key]").forEach((i) => { out[i.dataset.key] = i.value.trim(); });
+      close(out);
+    };
+    $("#modalCancel").onclick = () => close(null);
+    overlay.onclick = (e) => { if (e.target === overlay) close(null); };
+    document.onkeydown = (e) => { if (e.key === "Escape") close(null); };
+  });
+}
+
+// A yes/no confirm that matches the modal styling.
+async function confirmModal(title, hint, submit = "Delete") {
+  const r = await openModal({ title, hint, fields: [], submit });
+  return r !== null;
+}
+
 async function safeGetDoc(ref) {
   try { return await getDoc(ref); } catch (e) { snapErr(e); return null; }
 }
@@ -102,6 +157,26 @@ const isActiveSale = (it) => !!(it.onSale && !saleExpired(it));
 let profilesCache = [];
 let profilesUnsub = null;
 const profileName = (id) => profilesCache.find((p) => p.id === id)?.name || "someone";
+
+// Item counts per list, so the pickers can show "5 items" at a glance.
+let itemCounts = {};
+let countsUnsub = null;
+const countLabel = (id) => {
+  const n = itemCounts[id] || 0;
+  return n === 0 ? "No items yet" : n === 1 ? "1 item" : `${n} items`;
+};
+function startCountsListener() {
+  if (countsUnsub) return;
+  countsUnsub = onSnapshot(itemsCol, (snap) => {
+    itemCounts = {};
+    snap.docs.forEach((d) => {
+      const p = d.data().profileId;
+      if (p) itemCounts[p] = (itemCounts[p] || 0) + 1;
+    });
+    if (currentView === "mine") renderMyLists();
+    if (currentView === "others") renderOthers();
+  }, snapErr);
+}
 
 function startProfilesListener() {
   if (profilesUnsub) return;
@@ -152,6 +227,7 @@ function startApp() {
   $("#homeName").textContent = myName;
   ensureSelfProfile();
   startProfilesListener();
+  startCountsListener();
   if (!location.hash || location.hash === "#/") route();
   else route();
 }
@@ -234,7 +310,8 @@ function renderMyLists() {
     row.appendChild(av);
     const meta = el("div", "user-meta");
     meta.appendChild(el("div", "user-name", esc(p.name) + (p.selfDevice ? " (you)" : "")));
-    meta.appendChild(el("div", "user-count", p.managed ? "Managed list · tap to edit →" : "Your wishlist · tap to edit →"));
+    meta.appendChild(el("div", "user-count",
+      `${countLabel(p.id)} · ${p.managed ? "managed list" : "your wishlist"} · tap to edit →`));
     row.appendChild(meta);
     row.appendChild(el("div", "chev", "›"));
     row.addEventListener("click", () => nav("#/edit/" + p.id));
@@ -242,7 +319,14 @@ function renderMyLists() {
   });
 }
 $("#addManagedBtn").addEventListener("click", async () => {
-  const name = prompt("Whose list is this? (e.g. your child's name)");
+  const r = await openModal({
+    title: "New list for someone",
+    hint: "For people who don't have a phone — you'll manage this list for them.",
+    fields: [{ key: "name", label: "Their name", placeholder: "e.g. Ellie", required: true }],
+    submit: "Create list"
+  });
+  if (!r) return;
+  const name = r.name;
   if (!name || !name.trim()) return;
   const id = rid("p_");
   await setDoc(doc(profilesCol, id), {
@@ -287,6 +371,7 @@ async function openEditList(profileId) {
 $("#backToMine").addEventListener("click", () => nav("#/mine"));
 
 $("#shareListBtn").addEventListener("click", () => shareList(editProfileId));
+$("#giftCoordBtn").addEventListener("click", () => nav("#/list/" + editProfileId));
 function listUrl(profileId) {
   return location.origin + location.pathname + "#/list/" + profileId;
 }
@@ -313,16 +398,19 @@ async function shareList(profileId) {
 
 $("#renameListBtn").addEventListener("click", async () => {
   const cur = profilesCache.find((p) => p.id === editProfileId);
-  const name = prompt("Rename this list:", cur?.name || "");
-  if (!name || !name.trim()) return;
-  await updateDoc(doc(profilesCol, editProfileId), { name: name.trim() });
-  $("#editListTitle").textContent = name.trim();
+  const r = await openModal({
+    title: "Rename list",
+    fields: [{ key: "name", label: "Name", value: cur?.name || "", required: true }]
+  });
+  if (!r || !r.name.trim()) return;
+  await updateDoc(doc(profilesCol, editProfileId), { name: r.name.trim() });
+  $("#editListTitle").textContent = r.name.trim();
   toast("Renamed ✓");
 });
 
 $("#deleteListBtn").addEventListener("click", async () => {
   const cur = profilesCache.find((p) => p.id === editProfileId);
-  if (!confirm(`Delete "${cur?.name}" and everything on it? This can't be undone.`)) return;
+  if (!await confirmModal(`Delete "${cur?.name}"?`, "This removes the list and everything on it. It can't be undone.")) return;
   await deleteList(editProfileId);
   toast("List deleted");
   nav("#/mine");
@@ -404,7 +492,7 @@ function renderOwnerItem(it) {
   const checkLbl = el("label", "check-row");
   const chk = el("input"); chk.type = "checkbox"; chk.checked = !!it.onSale && !saleExpired(it);
   checkLbl.appendChild(chk);
-  checkLbl.appendChild(document.createTextNode(" This item is currently on sale (e.g. Black Friday)"));
+  checkLbl.appendChild(document.createTextNode(" This item is currently on sale"));
   sale.appendChild(checkLbl);
 
   const inputs = el("div", "inline-row");
@@ -501,7 +589,7 @@ async function setPriority(itemId, priority) {
 }
 
 async function deleteItem(it) {
-  if (!confirm(`Delete "${it.description}"?`)) return;
+  if (!await confirmModal(`Delete "${it.description}"?`, "This removes it from the list.")) return;
   await deleteDoc(doc(itemsCol, it.id));
   await deleteDoc(doc(collabCol, it.id)).catch(() => {});
   const remaining = editItems.filter((i) => i.id !== it.id).sort((a, b) => (a.priority || 999) - (b.priority || 999));
@@ -512,13 +600,21 @@ async function deleteItem(it) {
 }
 
 async function editItemPrompts(it) {
-  const desc = prompt("Description:", it.description || ""); if (desc === null) return;
-  const priceStr = prompt("Current price:", it.price ?? ""); if (priceStr === null) return;
-  const price = parseFloat(priceStr); if (isNaN(price)) { toast("Invalid price"); return; }
-  let link = prompt("Link (optional):", it.link || ""); if (link === null) return;
-  const notes = prompt("Notes (optional):", it.notes || ""); if (notes === null) return;
+  const r = await openModal({
+    title: "Edit item",
+    fields: [
+      { key: "desc", label: "Description", value: it.description || "", required: true },
+      { key: "price", label: "Current price", type: "number", value: it.price ?? "", required: true },
+      { key: "link", label: "Link (optional)", value: it.link || "", placeholder: "https://..." },
+      { key: "notes", label: "Notes (optional)", type: "textarea", value: it.notes || "" }
+    ]
+  });
+  if (!r) return;
+  const price = parseFloat(r.price);
+  if (isNaN(price)) { toast("That price isn't a number"); return; }
   await updateDoc(doc(itemsCol, it.id), {
-    description: desc.trim() || it.description, price, link: fixLink(link), notes: notes.trim() || null
+    description: r.desc || it.description, price,
+    link: fixLink(r.link), notes: r.notes || null
   });
   toast("Saved ✓");
 }
@@ -541,7 +637,7 @@ function renderOthers() {
     row.appendChild(av);
     const meta = el("div", "user-meta");
     meta.appendChild(el("div", "user-name", esc(p.name)));
-    meta.appendChild(el("div", "user-count", "View & collaborate →"));
+    meta.appendChild(el("div", "user-count", `${countLabel(p.id)} · view & collaborate →`));
     row.appendChild(meta);
     row.appendChild(el("div", "chev", "›"));
     row.addEventListener("click", () => nav("#/list/" + p.id));
@@ -567,9 +663,16 @@ async function openList(profileId) {
 
   let prof = profilesCache.find((p) => p.id === profileId);
   if (!prof) { const d = await safeGetDoc(doc(profilesCol, profileId)); prof = d && d.exists() ? { id: profileId, ...d.data() } : null; }
-  // If you landed on your own list, send you to edit mode instead.
-  if (prof && prof.ownerDevice === ME) { nav("#/edit/" + profileId); return; }
+  // Only your OWN personal list bounces to edit mode — a list you manage for
+  // someone else (e.g. a child) is fully collaborable by you too.
+  if (prof && prof.selfDevice === ME) { nav("#/edit/" + profileId); return; }
   $("#listTitle").textContent = `${prof?.name || "List"}'s list`;
+
+  // Managed lists you own: you can see everything, so say so instead of
+  // promising the owner can't see it.
+  const iManage = !!(prof && prof.ownerDevice === ME);
+  $(".collab-note").classList.toggle("hidden", iManage);
+  $("#ownerNote").classList.toggle("hidden", !iManage);
 
   const ensureCollabListener = (id) => {
     if (collabDocUnsubs[id]) return;
@@ -621,6 +724,9 @@ function renderCollabCard(it, isIdea) {
   // status pills
   const status = el("div", "status-bar");
   if (bought) status.appendChild(el("span", "pill pill-bought", `✓ Bought by ${esc(c.boughtBy?.name || "someone")}`));
+  if (bought && c.boughtBy?.markedBy && c.boughtBy.markedBy !== c.boughtBy.name) {
+    status.appendChild(el("span", "bought-by-sub", `marked by ${esc(c.boughtBy.markedBy)}`));
+  }
   const splitters = Array.isArray(c.splitters) ? c.splitters : [];
   if (splitters.length) {
     const tot = splitters.reduce((s, x) => s + (Number(x.amount) || 0), 0);
@@ -711,7 +817,7 @@ $("#addIdeaForm").addEventListener("submit", async (e) => {
   toast("Idea added 💡");
 });
 async function deleteIdea(id) {
-  if (!confirm("Delete this idea?")) return;
+  if (!await confirmModal("Delete this idea?", "Only you can remove an idea you added.")) return;
   await deleteDoc(doc(ideasCol, id));
   await deleteDoc(doc(collabCol, id)).catch(() => {});
   toast("Idea deleted");
@@ -725,8 +831,19 @@ async function ensureCollab(itemId) {
   return ref;
 }
 async function markBought(itemId) {
+  const r = await openModal({
+    title: "Mark as bought",
+    hint: "Who bought it? This can be anyone — they don't need to use the app.",
+    fields: [{ key: "who", label: "Bought by", value: myName, placeholder: "e.g. Grandma", required: true }],
+    submit: "Mark as bought"
+  });
+  if (!r) return;
+  const who = (r.who || "").trim() || myName;
   const ref = await ensureCollab(itemId);
-  await updateDoc(ref, { bought: true, boughtBy: { id: ME, name: myName } });
+  await updateDoc(ref, {
+    bought: true,
+    boughtBy: { id: ME, name: who, markedBy: myName }
+  });
   toast("Marked as bought ✓");
 }
 async function undoBought(itemId) {
@@ -734,8 +851,14 @@ async function undoBought(itemId) {
   toast("Undone");
 }
 async function addSplit(itemId) {
-  const amtStr = prompt("How much would you put in? (optional — leave blank to just offer)", "");
-  if (amtStr === null) return;
+  const r = await openModal({
+    title: "Split this gift",
+    hint: "Optionally say how much you'd put in — leave it blank to just offer.",
+    fields: [{ key: "amount", label: "Your share (optional)", type: "number", placeholder: "optional" }],
+    submit: "Count me in"
+  });
+  if (!r) return;
+  const amtStr = r.amount || "";
   const amount = amtStr.trim() === "" ? null : parseFloat(amtStr);
   if (amtStr.trim() !== "" && isNaN(amount)) { toast("That wasn't a number"); return; }
   const ref = await ensureCollab(itemId);

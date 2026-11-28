@@ -10,13 +10,16 @@ the list's owner.
   for their name and remembers it (in the browser). Their name is used to
   identify them everywhere.
 - **My Wishlist** — add items with a link, description, and price. Each item
-  can be marked on sale (with a sale price and optional deadline that
-  auto-expires), given a priority (1 = top; entering a new number bumps the
-  others down), and annotated with notes.
-- **Other lists** — pick a person and collaborate: mark an item as bought,
-  offer to split the cost (with an optional amount), undo either, and chat with
-  other collaborators via per-item notes. **The list owner never sees any of
-  this** (it lives in a separate `collab` collection the UI hides from owners).
+  can be marked on sale (with an optional sale price and optional deadline
+  that auto-expires), given a priority (1 = top; entering a new number bumps
+  the others down), and annotated with notes.
+- **Other lists** — pick a person and collaborate: mark an item as bought
+  (naming whoever bought it, app user or not), offer to split the cost (with an
+  optional amount), undo either, and chat with other collaborators via per-item
+  notes. **The list owner never sees any of this** (it lives in separate
+  `collab` / `collabItems` collections the UI hides from owners). Lists you
+  manage for someone else are the exception: you can see their coordination,
+  since the person they're for isn't using the app.
 
 ## Files
 
