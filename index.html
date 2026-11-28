@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#6d5efc" />
   <title>Wishlist</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- Name gate -->
@@ -96,6 +96,20 @@
             <label>Notes</label>
             <textarea id="f_notes" rows="2" placeholder="Size, color, any details..."></textarea>
           </div>
+          <label class="check-row">
+            <input id="f_onsale" type="checkbox" />
+            This item is currently on sale
+          </label>
+          <div id="f_saleFields" class="inline-row hidden">
+            <div class="field">
+              <label>Sale price (optional)</label>
+              <input id="f_saleprice" type="number" min="0" step="0.01" placeholder="optional" />
+            </div>
+            <div class="field">
+              <label>Sale deadline (optional)</label>
+              <input id="f_saledeadline" type="date" />
+            </div>
+          </div>
           <div class="form-actions">
             <button type="button" class="btn btn-ghost" id="cancelAddBtn">Cancel</button>
             <button type="submit" class="btn btn-primary">Add to list</button>
@@ -155,6 +169,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

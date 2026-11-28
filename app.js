@@ -94,7 +94,7 @@ function snapErr(err) {
 }
 
 const saleExpired = (it) => it.onSale && it.saleDeadline && todayStr() > it.saleDeadline;
-const isActiveSale = (it) => !!(it.onSale && !saleExpired(it) && it.salePrice != null);
+const isActiveSale = (it) => !!(it.onSale && !saleExpired(it));
 
 // ---------------------------------------------------------------------------
 // Profiles cache (one global listener while the app is open)
@@ -329,17 +329,21 @@ function itemTop(it, badgeText, badgeSale) {
   body.appendChild(el("div", "item-desc",
     it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${descText}</a>` : descText));
   const active = isActiveSale(it);
+  const hasSalePrice = active && it.salePrice != null;
   const line = el("div", "price-line");
-  if (active) {
-    line.appendChild(el("span", "sale-tag", "On sale"));
+  if (active) line.appendChild(el("span", "sale-tag", "On sale"));
+  if (hasSalePrice) {
     line.appendChild(el("span", "price", money(it.salePrice)));
     line.appendChild(el("span", "price-old", money(it.price)));
   } else if (it.price != null) {
     line.appendChild(el("span", "price", money(it.price)));
   }
   body.appendChild(line);
-  if (active && it.saleDeadline) body.appendChild(el("div", "deadline", `⏰ Sale ends ${it.saleDeadline} (reverts to ${money(it.price)})`));
-  if (it.link) body.appendChild(el("div", "item-link", `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(it.link)}</a>`));
+  if (active && it.saleDeadline) {
+    const revert = hasSalePrice ? ` (reverts to ${money(it.price)})` : "";
+    body.appendChild(el("div", "deadline", `⏰ Sale ends ${it.saleDeadline}${revert}`));
+  }
+  // The raw link URL is intentionally hidden; the title above stays clickable.
   if (it.notes) body.appendChild(el("div", "item-notes", "📝 " + esc(it.notes)));
   top.appendChild(body);
   return top;
@@ -375,8 +379,8 @@ function renderOwnerItem(it) {
   sale.appendChild(checkLbl);
 
   const inputs = el("div", "inline-row");
-  const spWrap = el("div", "field"); spWrap.innerHTML = "<label>Sale price</label>";
-  const sp = el("input"); sp.type = "number"; sp.min = "0"; sp.step = "0.01"; sp.value = it.salePrice ?? ""; sp.placeholder = "0.00";
+  const spWrap = el("div", "field"); spWrap.innerHTML = "<label>Sale price (optional)</label>";
+  const sp = el("input"); sp.type = "number"; sp.min = "0"; sp.step = "0.01"; sp.value = it.salePrice ?? ""; sp.placeholder = "optional";
   spWrap.appendChild(sp);
   const ddWrap = el("div", "field"); ddWrap.innerHTML = "<label>Sale deadline (optional)</label>";
   const dd = el("input"); dd.type = "date"; dd.value = it.saleDeadline || "";
@@ -394,8 +398,8 @@ function renderOwnerItem(it) {
     if (!chk.checked) { await updateDoc(doc(itemsCol, it.id), { onSale: false }); toast("Sale removed"); }
   });
   saveSale.addEventListener("click", async () => {
-    const v = parseFloat(sp.value);
-    if (isNaN(v)) { toast("Enter a sale price"); return; }
+    const v = sp.value.trim() === "" ? null : parseFloat(sp.value);
+    if (v !== null && isNaN(v)) { toast("That sale price isn't a number"); return; }
     const deadline = dd.value || null;
     if (deadline && deadline < todayStr()) { toast("Deadline can't be in the past"); return; }
     await updateDoc(doc(itemsCol, it.id), { onSale: true, salePrice: v, saleDeadline: deadline });
@@ -407,16 +411,23 @@ function renderOwnerItem(it) {
 
 // add item
 $("#addItemBtn").addEventListener("click", () => $("#addItemForm").classList.toggle("hidden"));
-$("#cancelAddBtn").addEventListener("click", () => { $("#addItemForm").classList.add("hidden"); $("#addItemForm").reset(); });
+$("#cancelAddBtn").addEventListener("click", () => { $("#addItemForm").classList.add("hidden"); $("#addItemForm").reset(); $("#f_saleFields").classList.add("hidden"); });
+$("#f_onsale").addEventListener("change", (e) => $("#f_saleFields").classList.toggle("hidden", !e.target.checked));
 $("#addItemForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const desc = $("#f_desc").value.trim();
   const price = parseFloat($("#f_price").value);
   if (!desc || isNaN(price)) { toast("Description and price are required"); return; }
+  const onSale = $("#f_onsale").checked;
+  const spVal = $("#f_saleprice").value.trim();
+  const salePrice = (!onSale || spVal === "") ? null : parseFloat(spVal);
+  if (salePrice !== null && isNaN(salePrice)) { toast("That sale price isn't a number"); return; }
+  let saleDeadline = onSale ? ($("#f_saledeadline").value || null) : null;
+  if (saleDeadline && saleDeadline < todayStr()) { toast("Deadline can't be in the past"); return; }
   const base = {
     profileId: editProfileId, ownerName: profileName(editProfileId),
     link: fixLink($("#f_link").value), description: desc, price,
-    onSale: false, salePrice: null, saleDeadline: null,
+    onSale, salePrice, saleDeadline,
     notes: $("#f_notes").value.trim() || null, createdAt: serverTimestamp()
   };
   const newRef = doc(itemsCol);
@@ -428,6 +439,7 @@ $("#addItemForm").addEventListener("submit", async (e) => {
     await insertAtPriority(newRef, base, priority);
   }
   $("#addItemForm").reset();
+  $("#f_saleFields").classList.add("hidden");
   $("#addItemForm").classList.add("hidden");
   toast("Added ✓");
 });
