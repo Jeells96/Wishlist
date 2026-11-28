@@ -1,15 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // People's names (one doc per device). No auth — open read/write.
-    match /users/{userId} {
+    // Lists / people (one or more per device). No auth — open read/write.
+    match /profiles/{profileId} {
       allow read, write: if true;
     }
-    // Wishlist items.
+    // Owner's wishlist items.
     match /items/{itemId} {
       allow read, write: if true;
     }
-    // Collaboration data (bought / split / notes). Hidden from owners in the UI.
+    // Ideas added by collaborators (hidden from the owner in the UI).
+    match /collabItems/{itemId} {
+      allow read, write: if true;
+    }
+    // Collaboration state: bought / split / notes (hidden from the owner).
     match /collab/{itemId} {
       allow read, write: if true;
     }

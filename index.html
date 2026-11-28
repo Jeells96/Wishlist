@@ -41,22 +41,37 @@
         <div class="home-cards">
           <button class="home-card" data-nav="mine">
             <div class="home-card-icon">📝</div>
-            <div class="home-card-title">My Wishlist</div>
-            <div class="home-card-sub">Add items, set prices, priorities & sales</div>
+            <div class="home-card-title">My Lists</div>
+            <div class="home-card-sub">Your wishlist &amp; lists you manage for others</div>
           </button>
           <button class="home-card" data-nav="others">
             <div class="home-card-icon">👥</div>
             <div class="home-card-title">View Other Lists</div>
-            <div class="home-card-sub">Collaborate, claim gifts & split costs</div>
+            <div class="home-card-sub">Collaborate, claim gifts &amp; split costs</div>
           </button>
         </div>
       </section>
 
-      <!-- My Wishlist -->
-      <section id="mineView" class="view hidden">
+      <!-- My Lists (picker) -->
+      <section id="myListsView" class="view hidden">
         <div class="view-head">
-          <h2 class="view-title">My Wishlist</h2>
+          <h2 class="view-title">My Lists</h2>
+          <button class="btn btn-primary" id="addManagedBtn">+ List for someone</button>
+        </div>
+        <p class="muted">Your own list, plus any lists you manage for people without phones (e.g. your kids).</p>
+        <div id="myListsBox" class="user-list"></div>
+      </section>
+
+      <!-- Edit one of my lists -->
+      <section id="editListView" class="view hidden">
+        <div class="view-head">
+          <button class="btn btn-ghost btn-sm" id="backToMine">← My Lists</button>
+          <h2 class="view-title" id="editListTitle"></h2>
           <button class="btn btn-primary" id="addItemBtn">+ Add item</button>
+        </div>
+        <div id="managedActions" class="managed-actions hidden">
+          <button class="btn btn-ghost btn-sm" id="renameListBtn">✏️ Rename list</button>
+          <button class="btn btn-danger btn-sm" id="deleteListBtn">🗑 Delete list</button>
         </div>
 
         <form id="addItemForm" class="card add-form hidden">
@@ -88,8 +103,8 @@
           </div>
         </form>
 
-        <div id="myItems" class="items"></div>
-        <div id="myEmpty" class="empty hidden">Your wishlist is empty. Add your first item! ✨</div>
+        <div id="ownerItems" class="items"></div>
+        <div id="ownerEmpty" class="empty hidden">This list is empty. Add the first item! ✨</div>
       </section>
 
       <!-- Others: user picker -->
@@ -105,8 +120,34 @@
         <div class="view-head">
           <button class="btn btn-ghost btn-sm" id="backToUsers">← Back</button>
           <h2 class="view-title" id="listTitle"></h2>
+          <button class="btn btn-primary" id="addIdeaBtn">💡 Add idea</button>
         </div>
-        <p class="muted collab-note">🤝 You're collaborating with everyone except the owner. They can't see any of this.</p>
+        <p class="muted collab-note">🤝 You're collaborating with everyone except the owner. They can't see any of this — not the status, the notes, or ideas you add.</p>
+
+        <form id="addIdeaForm" class="card add-form hidden">
+          <p class="muted" style="margin-top:0">Add a gift idea that isn't on their list. Only collaborators see it.</p>
+          <div class="field">
+            <label>Link</label>
+            <input id="i_link" type="url" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label>Description *</label>
+            <input id="i_desc" type="text" placeholder="Your idea..." required />
+          </div>
+          <div class="field">
+            <label>Approx. price</label>
+            <input id="i_price" type="number" min="0" step="0.01" placeholder="0.00" />
+          </div>
+          <div class="field">
+            <label>Notes</label>
+            <textarea id="i_notes" rows="2" placeholder="Why it's a good idea..."></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="cancelIdeaBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Add idea</button>
+          </div>
+        </form>
+
         <div id="collabItems" class="items"></div>
         <div id="collabEmpty" class="empty hidden">This list is empty right now.</div>
       </section>
