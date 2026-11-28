@@ -150,8 +150,13 @@ body {
 .item.on-sale .prio-badge { background: #ffe0ea; color: var(--sale); }
 .item-body { flex: 1; min-width: 0; }
 .item-desc { font-weight: 700; font-size: 16px; word-break: break-word; }
-.item-desc a { color: inherit; text-decoration: none; }
-.item-desc a:hover { text-decoration: underline; }
+.desc-link { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1.5px; }
+.desc-link:hover { color: var(--brand-dark); }
+.item.on-sale .desc-link { color: var(--sale); }
+.desc-link .ext {
+  display: inline-block; margin-left: 4px; font-size: .72em; font-weight: 700;
+  text-decoration: none; vertical-align: super; opacity: .85;
+}
 .price-line { margin-top: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .price { font-weight: 700; font-size: 16px; }
 .price-old { color: var(--muted); text-decoration: line-through; font-size: 14px; font-weight: 500; }

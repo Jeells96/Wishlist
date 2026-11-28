@@ -156,6 +156,8 @@ function startApp() {
   else route();
 }
 $("#homeBtn").addEventListener("click", () => nav("#/"));
+$("#backHomeMine").addEventListener("click", () => nav("#/"));
+$("#backHomeOthers").addEventListener("click", () => nav("#/"));
 document.querySelectorAll("[data-nav]").forEach((b) =>
   b.addEventListener("click", () => nav(b.dataset.nav === "mine" ? "#/mine" : "#/others")));
 
@@ -352,7 +354,9 @@ function itemTop(it, badgeText, badgeSale) {
   const body = el("div", "item-body");
   const descText = esc(it.description || "Untitled");
   body.appendChild(el("div", "item-desc",
-    it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${descText}</a>` : descText));
+    it.link
+      ? `<a class="desc-link" href="${esc(it.link)}" target="_blank" rel="noopener">${descText}<span class="ext">↗</span></a>`
+      : descText));
   const active = isActiveSale(it);
   const hasSalePrice = active && it.salePrice != null;
   const line = el("div", "price-line");

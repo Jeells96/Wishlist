@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#6d5efc" />
   <title>Wishlist</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- Name gate -->
@@ -54,6 +54,7 @@
       <!-- My Lists (picker) -->
       <section id="myListsView" class="view hidden">
         <div class="view-head">
+          <button class="btn btn-ghost btn-sm" id="backHomeMine">← Home</button>
           <h2 class="view-title">My Lists</h2>
           <button class="btn btn-primary" id="addManagedBtn">+ List for someone</button>
         </div>
@@ -125,7 +126,10 @@
 
       <!-- Others: user picker -->
       <section id="othersView" class="view hidden">
-        <h2 class="view-title">Other People's Lists</h2>
+        <div class="view-head">
+          <button class="btn btn-ghost btn-sm" id="backHomeOthers">← Home</button>
+          <h2 class="view-title">Other People's Lists</h2>
+        </div>
         <p class="muted">Pick someone to view and collaborate on their list.</p>
         <div id="userList" class="user-list"></div>
         <div id="usersEmpty" class="empty hidden">No other lists yet. Check back later!</div>
@@ -134,7 +138,7 @@
       <!-- Others: a specific list -->
       <section id="listView" class="view hidden">
         <div class="view-head">
-          <button class="btn btn-ghost btn-sm" id="backToUsers">← Back</button>
+          <button class="btn btn-ghost btn-sm" id="backToUsers">← All lists</button>
           <h2 class="view-title" id="listTitle"></h2>
           <button class="btn btn-primary" id="addIdeaBtn">💡 Add idea</button>
         </div>
@@ -172,6 +176,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 </body>
 </html>
