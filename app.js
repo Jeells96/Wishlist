@@ -284,6 +284,31 @@ async function openEditList(profileId) {
 
 $("#backToMine").addEventListener("click", () => nav("#/mine"));
 
+$("#shareListBtn").addEventListener("click", () => shareList(editProfileId));
+function listUrl(profileId) {
+  return location.origin + location.pathname + "#/list/" + profileId;
+}
+async function fallbackCopy(url) {
+  try { await navigator.clipboard.writeText(url); toast("Link copied — paste it to anyone ✓"); }
+  catch { window.prompt("Copy this link and share it:", url); }
+}
+async function shareList(profileId) {
+  if (!profileId) return;
+  const url = listUrl(profileId);
+  const prof = profilesCache.find((p) => p.id === profileId);
+  const who = prof && prof.selfDevice === ME ? "my" : `${prof?.name || "this"}'s`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "Wishlist", text: `Help pick gifts from ${who} wishlist:`, url });
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return; // user closed the share sheet
+      // otherwise fall through to copying
+    }
+  }
+  fallbackCopy(url);
+}
+
 $("#renameListBtn").addEventListener("click", async () => {
   const cur = profilesCache.find((p) => p.id === editProfileId);
   const name = prompt("Rename this list:", cur?.name || "");

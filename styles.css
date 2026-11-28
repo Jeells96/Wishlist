@@ -97,6 +97,8 @@ body {
 .btn-danger { background: #fff; color: var(--sale); border-color: var(--sale-line); }
 .btn-danger:hover { background: var(--sale-bg); }
 .btn-good { background: var(--good); color: #fff; }
+.btn-share { background: #ecebfd; color: var(--brand); border-color: #d9d6fb; }
+.btn-share:hover { background: #e2e0fc; }
 
 /* ---------- Home ---------- */
 .home-cards { display: grid; gap: 16px; margin-top: 20px; }
