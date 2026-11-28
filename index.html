@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#6d5efc" />
+  <title>Wishlist</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Name gate -->
+  <div id="nameGate" class="gate hidden">
+    <div class="gate-card">
+      <div class="gate-logo">🎁</div>
+      <h1>Welcome to Wishlist</h1>
+      <p class="muted">What's your name? We'll remember you on this device.</p>
+      <form id="nameForm">
+        <input id="nameInput" type="text" placeholder="Enter your name" autocomplete="name" maxlength="40" required />
+        <button type="submit" class="btn btn-primary btn-block">Continue</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button id="homeBtn" class="brand" title="Home">🎁 Wishlist</button>
+        <div class="topbar-right">
+          <span id="whoami" class="whoami"></span>
+          <button id="changeNameBtn" class="btn btn-ghost btn-sm">Change</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="container">
+      <!-- Home -->
+      <section id="homeView" class="view">
+        <h2 class="view-title">Hi <span id="homeName"></span> 👋</h2>
+        <p class="muted">What would you like to do?</p>
+        <div class="home-cards">
+          <button class="home-card" data-nav="mine">
+            <div class="home-card-icon">📝</div>
+            <div class="home-card-title">My Wishlist</div>
+            <div class="home-card-sub">Add items, set prices, priorities & sales</div>
+          </button>
+          <button class="home-card" data-nav="others">
+            <div class="home-card-icon">👥</div>
+            <div class="home-card-title">View Other Lists</div>
+            <div class="home-card-sub">Collaborate, claim gifts & split costs</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- My Wishlist -->
+      <section id="mineView" class="view hidden">
+        <div class="view-head">
+          <h2 class="view-title">My Wishlist</h2>
+          <button class="btn btn-primary" id="addItemBtn">+ Add item</button>
+        </div>
+
+        <form id="addItemForm" class="card add-form hidden">
+          <div class="field">
+            <label>Link</label>
+            <input id="f_link" type="url" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label>Description *</label>
+            <input id="f_desc" type="text" placeholder="What is it?" required />
+          </div>
+          <div class="row">
+            <div class="field">
+              <label>Current price *</label>
+              <input id="f_price" type="number" min="0" step="0.01" placeholder="0.00" required />
+            </div>
+            <div class="field">
+              <label>Priority</label>
+              <input id="f_priority" type="number" min="1" step="1" placeholder="(bottom)" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Notes</label>
+            <textarea id="f_notes" rows="2" placeholder="Size, color, any details..."></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="cancelAddBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Add to list</button>
+          </div>
+        </form>
+
+        <div id="myItems" class="items"></div>
+        <div id="myEmpty" class="empty hidden">Your wishlist is empty. Add your first item! ✨</div>
+      </section>
+
+      <!-- Others: user picker -->
+      <section id="othersView" class="view hidden">
+        <h2 class="view-title">Other People's Lists</h2>
+        <p class="muted">Pick someone to view and collaborate on their list.</p>
+        <div id="userList" class="user-list"></div>
+        <div id="usersEmpty" class="empty hidden">No other lists yet. Check back later!</div>
+      </section>
+
+      <!-- Others: a specific list -->
+      <section id="listView" class="view hidden">
+        <div class="view-head">
+          <button class="btn btn-ghost btn-sm" id="backToUsers">← Back</button>
+          <h2 class="view-title" id="listTitle"></h2>
+        </div>
+        <p class="muted collab-note">🤝 You're collaborating with everyone except the owner. They can't see any of this.</p>
+        <div id="collabItems" class="items"></div>
+        <div id="collabEmpty" class="empty hidden">This list is empty right now.</div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
