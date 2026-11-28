@@ -156,7 +156,6 @@ function startApp() {
   else route();
 }
 $("#homeBtn").addEventListener("click", () => nav("#/"));
-$("#changeNameBtn").addEventListener("click", showGate);
 document.querySelectorAll("[data-nav]").forEach((b) =>
   b.addEventListener("click", () => nav(b.dataset.nav === "mine" ? "#/mine" : "#/others")));
 
