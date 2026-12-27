@@ -462,3 +462,15 @@ export async function runSetupGates() {
   await waitForNotifications();
   hideSetup();
 }
+
+// ---------------------------------------------------------------------------
+// App icon badge (iPhone/iPad home-screen apps on iOS 16.4+, desktop
+// Chrome/Edge; Android shows its own dot from the notifications instead).
+// ---------------------------------------------------------------------------
+export function setIconBadge(n) {
+  try {
+    if (!("setAppBadge" in navigator)) return;
+    if (n > 0) navigator.setAppBadge(n).catch(() => {});
+    else navigator.clearAppBadge().catch(() => {});
+  } catch {}
+}

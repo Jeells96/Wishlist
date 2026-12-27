@@ -326,3 +326,28 @@ body {
 /* long instructions must scroll on small phones without clipping the top */
 .gate { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .gate-card { margin: auto; }
+
+/* ---------- Notification log + badge ---------- */
+.bell-btn { position: relative; }
+.bell-count {
+  position: absolute; top: -5px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px;
+  border-radius: 999px; background: var(--sale); color: #fff; font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; line-height: 1;
+}
+.log-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.log-actions .btn:disabled { opacity: .45; cursor: default; }
+.log-list { display: grid; gap: 8px; }
+.log-item {
+  display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+  font: inherit; color: var(--ink); cursor: pointer;
+}
+.log-item.unread { background: #f3f1ff; border-color: #d9d3ff; }
+.log-dot { flex: 0 0 9px; height: 9px; border-radius: 50%; margin-top: 6px; background: transparent; }
+.log-item.unread .log-dot { background: var(--brand); }
+.log-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.log-title { font-weight: 700; font-size: 15px; }
+.log-item:not(.unread) .log-title { font-weight: 600; color: #3a3d4d; }
+.log-body { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.log-time { font-size: 12px; color: #9a9eb0; margin-top: 2px; }
+.section-title { margin: 28px 0 4px; font-size: 17px; }

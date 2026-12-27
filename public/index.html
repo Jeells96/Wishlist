@@ -21,7 +21,7 @@
       if (m && !standalone && !/[?&]invite=/.test(location.search)) location.replace("/?invite=" + m[1]);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <!-- Setup gate: install + notifications (filled in by pwa.js) -->
@@ -52,7 +52,7 @@
         <button id="homeBtn" class="brand" title="Home">🎁 Wishlist</button>
         <div class="topbar-right">
           <span id="whoami" class="whoami"></span>
-          <button id="bellBtn" class="icon-btn" title="Notifications" aria-label="Notification settings">🔔</button>
+          <button id="bellBtn" class="icon-btn bell-btn" title="Notifications" aria-label="Notifications">🔔<span id="bellCount" class="bell-count hidden"></span></button>
         </div>
       </div>
     </header>
@@ -208,6 +208,14 @@
           <button class="btn btn-ghost btn-sm" id="backHomeNotify">← Home</button>
           <h2 class="view-title">Notifications</h2>
         </div>
+        <div class="log-actions">
+          <button class="btn btn-primary btn-sm" id="markAllReadBtn">✓ Mark all as read</button>
+          <button class="btn btn-ghost btn-sm" id="clearLogBtn">Clear log</button>
+        </div>
+        <div id="logList" class="log-list"></div>
+        <div id="logEmpty" class="empty hidden">No notifications yet. When something happens on a list you follow, it'll show up here.</div>
+
+        <h3 class="section-title">Lists you follow</h3>
         <p class="muted">You follow a list automatically when you open it. Tap a switch to mute or unmute someone.</p>
         <div id="followList" class="follow-list"></div>
         <div id="followEmpty" class="empty hidden">You're not following anyone yet. Open someone's list under <b>View Other Lists</b> and you'll start getting updates about it.</div>
@@ -235,6 +243,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=10"></script>
+  <script type="module" src="app.js?v=11"></script>
 </body>
 </html>

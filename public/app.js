@@ -16,7 +16,7 @@ import {
   getFirestore, collection, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc,
   onSnapshot, query, where, writeBatch, serverTimestamp, arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { initPwa, runSetupGates, api } from "./pwa.js?v=9";
+import { initPwa, runSetupGates, api, setIconBadge } from "./pwa.js?v=11";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDcc9Xmpyp4SXPYIP4RRUq3tydoKN2dW38",
@@ -303,6 +303,7 @@ function startApp() {
   $("#homeName").textContent = myName;
   startProfilesListener();
   startCountsListener();
+  refreshLog();
   if (!consumeInvite()) route();
 }
 $("#homeBtn").addEventListener("click", () => nav("#/"));
@@ -384,8 +385,80 @@ $("#followToggle").addEventListener("click", async () => {
   } catch { followState = { ...followState, muted: !muted }; renderFollowToggle(); toast("Couldn't change that — check your connection"); }
 });
 
+// ---- Personal notification log + unread badge -------------------------------
+let logEntries = [];
+let unreadCount = 0;
+function applyUnread(n) {
+  unreadCount = Math.max(0, n | 0);
+  const c = $("#bellCount");
+  c.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+  c.classList.toggle("hidden", unreadCount === 0);
+  $("#bellBtn").setAttribute("aria-label", unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications");
+  setIconBadge(unreadCount);
+}
+async function refreshLog() {
+  try {
+    const r = await api(`/log?deviceId=${encodeURIComponent(ME)}`);
+    logEntries = r.entries || [];
+    applyUnread(r.unread || 0);
+    if (currentView === "notify") renderLog();
+  } catch (e) { console.warn("log refresh failed", e); }
+}
+function timeAgo(ts) {
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} hr ago`;
+  if (s < 7 * 86400) { const d = Math.floor(s / 86400); return d === 1 ? "yesterday" : `${d} days ago`; }
+  return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+function renderLog() {
+  const box = $("#logList");
+  box.innerHTML = "";
+  $("#logEmpty").classList.toggle("hidden", logEntries.length > 0);
+  $("#markAllReadBtn").disabled = unreadCount === 0;
+  $("#clearLogBtn").disabled = logEntries.length === 0;
+  logEntries.forEach((e) => {
+    const row = el("button", "log-item" + (e.read ? "" : " unread"));
+    row.type = "button";
+    row.innerHTML = `<span class="log-dot"></span>
+      <span class="log-main"><span class="log-title">${esc(e.title)}</span>
+      ${e.body ? `<span class="log-body">${esc(e.body)}</span>` : ""}
+      <span class="log-time">${esc(timeAgo(e.ts))}</span></span>`;
+    row.addEventListener("click", async () => {
+      if (!e.read) {
+        e.read = true; applyUnread(unreadCount - 1);
+        api("/read", { deviceId: ME, ids: [e.id] }).then((r) => applyUnread(r.unread)).catch(() => {});
+      }
+      const hash = (e.url || "/").replace(/^\//, "") || "#/";
+      nav(hash.startsWith("#") ? hash : "#/");
+    });
+    box.appendChild(row);
+  });
+}
+$("#markAllReadBtn").addEventListener("click", async () => {
+  logEntries.forEach((e) => (e.read = true));
+  applyUnread(0); renderLog();
+  try { applyUnread((await api("/read", { deviceId: ME })).unread); toast("All caught up ✓"); }
+  catch { toast("Couldn't reach the server"); refreshLog(); }
+});
+$("#clearLogBtn").addEventListener("click", async () => {
+  if (!await confirmModal("Clear your notification log?", "This removes every notification from this list. It can't be undone.", "Clear")) return;
+  logEntries = []; applyUnread(0); renderLog();
+  try { await api("/clear-log", { deviceId: ME }); toast("Log cleared"); }
+  catch { toast("Couldn't reach the server"); refreshLog(); }
+});
+// Keep the count fresh: when the app comes back on screen, and whenever the
+// service worker receives or opens a notification.
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && myName) refreshLog(); });
+if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
+  navigator.serviceWorker.addEventListener("message", (ev) => { if (ev.data && ev.data.type === "log-changed") refreshLog(); });
+}
+
 async function openNotifications() {
   showView("notifyView", "notify");
+  renderLog();
+  refreshLog();
   const box = $("#followList");
   box.innerHTML = `<div class="muted">Loading…</div>`;
   let follows = [];
@@ -433,6 +506,7 @@ $("#testNotifyBtn").addEventListener("click", async () => {
   try {
     const { result } = await api("/test", { deviceId: ME });
     toast(result === "sent" ? "Sent — it should pop up in a moment" : "Couldn't send it. Try closing and reopening the app.");
+    refreshLog();
   } catch { toast("Couldn't reach the server"); }
   b.disabled = false;
 });

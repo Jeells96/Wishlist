@@ -4,6 +4,7 @@
 //
 // KV layout
 //   sub:<deviceId>                 push subscription JSON for that device
+//   log:<deviceId>                 that person's notification log (newest first)
 //   f:<profileId>:<deviceId>       "device follows list"   metadata {m: 0|1 muted}
 //   g:<deviceId>:<profileId>       same fact, indexed by device for the settings page
 
@@ -112,6 +113,30 @@ async function pushToDevice(env, deviceId, payload) {
   return status >= 200 && status < 300 ? "sent" : `status-${status}`;
 }
 
+// ---------------------------------------------------------------------------
+// Personal notification log + app badge count
+// ---------------------------------------------------------------------------
+const LOG_MAX = 100;
+async function readLog(env, deviceId) {
+  try { const v = JSON.parse((await env.KV.get(`log:${deviceId}`)) || "[]"); return Array.isArray(v) ? v : []; }
+  catch { return []; }
+}
+const unreadOf = (log) => log.reduce((n, e) => n + (e.read ? 0 : 1), 0);
+
+// Record the notification in the person's log, then push it along with their
+// new unread count, which the phone shows as the app icon badge.
+async function deliver(env, deviceId, msg) {
+  const log = await readLog(env, deviceId);
+  const entry = {
+    id: crypto.randomUUID().replace(/-/g, "").slice(0, 16),
+    title: msg.title, body: msg.body || "", url: msg.url || "/", ts: Date.now(), read: false
+  };
+  log.unshift(entry);
+  if (log.length > LOG_MAX) log.length = LOG_MAX;
+  await env.KV.put(`log:${deviceId}`, JSON.stringify(log));
+  return pushToDevice(env, deviceId, { ...msg, id: entry.id, badge: unreadOf(log), d: deviceId });
+}
+
 async function fanOut(env, profileId, exclude, payload) {
   const followers = await listAll(env, `f:${profileId}:`);
   const skip = new Set(exclude);
@@ -119,7 +144,7 @@ async function fanOut(env, profileId, exclude, payload) {
     .filter((k) => !(k.metadata && k.metadata.m))
     .map((k) => k.name.slice(`f:${profileId}:`.length))
     .filter((d) => DEVICE_RE.test(d) && !skip.has(d));
-  const results = await Promise.all(targets.map((d) => pushToDevice(env, d, payload)));
+  const results = await Promise.all(targets.map((d) => deliver(env, d, payload)));
   return targets.map((d, i) => [d, results[i]]);
 }
 
@@ -197,13 +222,41 @@ async function handleApi(request, env, ctx, url) {
   if (path === "/test" && request.method === "POST") {
     const b = await readJson(request);
     if (!b || !DEVICE_RE.test(b.deviceId || "")) return bad("bad deviceId");
-    const result = await pushToDevice(env, b.deviceId, {
+    const result = await deliver(env, b.deviceId, {
       title: "Notifications are working 🎁",
       body: "You'll hear about the lists you follow here.",
       url: "/#/notifications",
       tag: "test"
     });
     return json({ result });
+  }
+
+  if (path === "/log" && request.method === "GET") {
+    const d = url.searchParams.get("deviceId") || "";
+    if (!DEVICE_RE.test(d)) return bad("bad deviceId");
+    const log = await readLog(env, d);
+    return json({ entries: log, unread: unreadOf(log) });
+  }
+
+  if (path === "/read" && request.method === "POST") {
+    // ids: mark just those; no ids: mark everything read (clears the badge)
+    const b = await readJson(request);
+    if (!b || !DEVICE_RE.test(b.deviceId || "")) return bad("bad deviceId");
+    const ids = Array.isArray(b.ids) ? new Set(b.ids.map(String).slice(0, LOG_MAX)) : null;
+    const log = await readLog(env, b.deviceId);
+    let changed = false;
+    for (const e of log) {
+      if (!e.read && (!ids || ids.has(e.id))) { e.read = true; changed = true; }
+    }
+    if (changed) await env.KV.put(`log:${b.deviceId}`, JSON.stringify(log));
+    return json({ unread: unreadOf(log) });
+  }
+
+  if (path === "/clear-log" && request.method === "POST") {
+    const b = await readJson(request);
+    if (!b || !DEVICE_RE.test(b.deviceId || "")) return bad("bad deviceId");
+    await env.KV.delete(`log:${b.deviceId}`);
+    return json({ unread: 0 });
   }
 
   return bad("not found", 404);
