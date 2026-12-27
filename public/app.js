@@ -329,6 +329,16 @@ function notify(profileId, kind, title, body) {
 }
 const listName = (id) => profileName(id);
 const possessive = (n) => n + (/s$/i.test(n) ? "'" : "'s");
+// "2026-12-31" -> "Dec 31"
+const niceDate = (d) => {
+  if (!d) return "";
+  const [y, m, day] = d.split("-").map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+const saleDetails = (it, salePrice, deadline) =>
+  it.description + (salePrice != null ? ` — now ${money(salePrice)}` : "")
+  + (salePrice != null && it.price ? ` (was ${money(it.price)})` : "")
+  + (deadline ? `, until ${niceDate(deadline)}` : "");
 
 // Invites arrive as ?invite=<profileId> (from a share link, or baked into the
 // installed app's start URL). Each one opens that list once.
@@ -688,8 +698,11 @@ $("#renameListBtn").addEventListener("click", async () => {
 $("#deleteListBtn").addEventListener("click", async () => {
   const cur = profilesCache.find((p) => p.id === editProfileId);
   if (!await confirmModal(`Delete "${cur?.name}"?`, "This removes the list and everything on it. It can't be undone.")) return;
+  const goneName = cur?.name || "A";
+  const goneId = editProfileId;
   await deleteList(editProfileId);
   toast("List deleted");
+  api("/notify", { profileId: goneId, title: `${possessive(goneName)} list was deleted`, body: "", url: "/#/others", exclude: [ME] }).catch(() => {});
   nav("#/mine");
 });
 
@@ -797,7 +810,13 @@ function renderOwnerItem(it) {
   sync();
   chk.addEventListener("change", async () => {
     sync();
-    if (!chk.checked) { await updateDoc(doc(itemsCol, it.id), { onSale: false }); toast("Sale removed"); }
+    if (!chk.checked) {
+      const wasOnSale = isActiveSale(it);
+      await updateDoc(doc(itemsCol, it.id), { onSale: false });
+      toast("Sale removed");
+      if (wasOnSale) notify(it.profileId, "list", `Sale ended on ${possessive(listName(it.profileId))} list`,
+        `${it.description} is back to ${money(it.price)}`);
+    }
   });
   saveSale.addEventListener("click", async () => {
     const v = sp.value.trim() === "" ? null : parseFloat(sp.value);
@@ -807,8 +826,12 @@ function renderOwnerItem(it) {
     const wasOnSale = isActiveSale(it);
     await updateDoc(doc(itemsCol, it.id), { onSale: true, salePrice: v, saleDeadline: deadline });
     toast("Sale saved ✓");
-    if (!wasOnSale) notify(it.profileId, "list", `🏷️ On sale from ${possessive(listName(it.profileId))} list`,
-      it.description + (v !== null ? ` — now ${money(v)}` : "") + (deadline ? ` (until ${deadline})` : ""));
+    const who = possessive(listName(it.profileId));
+    if (!wasOnSale) {
+      notify(it.profileId, "list", `🏷️ On sale from ${who} list`, saleDetails(it, v, deadline));
+    } else if ((it.salePrice ?? null) !== v || (it.saleDeadline || null) !== deadline) {
+      notify(it.profileId, "list", `🏷️ Sale updated on ${who} list`, saleDetails(it, v, deadline));
+    }
   });
   card.appendChild(sale);
   return card;
@@ -904,6 +927,8 @@ async function deleteItem(it) {
   remaining.forEach((r, i) => { if (r.priority !== i + 1) batch.update(doc(itemsCol, r.id), { priority: i + 1 }); });
   await batch.commit().catch(() => {});
   toast("Deleted");
+  notify(it.profileId, "list", `${listName(it.profileId)} removed something from their list`,
+    `“${it.description}” is no longer on the list`);
 }
 
 async function editItemPrompts(it) {
@@ -924,6 +949,10 @@ async function editItemPrompts(it) {
     link: fixLink(r.link), notes: r.notes || null
   });
   toast("Saved ✓");
+  if (Number(it.price) !== price) {
+    notify(it.profileId, "list", `${price < Number(it.price) ? "📉 Price drop" : "Price change"} on ${possessive(listName(it.profileId))} list`,
+      `${r.desc || it.description}: ${money(it.price)} → ${money(price)}`);
+  }
 }
 
 // ===========================================================================
