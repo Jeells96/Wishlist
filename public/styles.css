@@ -122,7 +122,7 @@ body {
 .field { margin-bottom: 12px; display: flex; flex-direction: column; }
 .field label { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
 .field input, .field textarea, .field select {
-  padding: 11px 13px; font-size: 15px; font-family: inherit;
+  padding: 11px 13px; font-size: 16px; font-family: inherit;
   border: 1.5px solid var(--line); border-radius: 10px; width: 100%;
 }
 .field input:focus, .field textarea:focus { outline: none; border-color: var(--brand); }
@@ -175,6 +175,8 @@ body {
 .inline-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .prio-edit { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .prio-edit input { width: 56px; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 14px; }
+.prio-edit select { min-width: 72px; padding: 6px 28px 6px 10px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 16px; background: #fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%236b7083%27 stroke-width=%273%27%3E%3Cpath d=%27M6 9l6 6 6-6%27/%3E%3C/svg%3E") no-repeat right 8px center; -webkit-appearance: none; appearance: none; color: var(--ink); }
+.field select { -webkit-appearance: none; appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%236b7083%27 stroke-width=%273%27%3E%3Cpath d=%27M6 9l6 6 6-6%27/%3E%3C/svg%3E") no-repeat right 14px center; padding-right: 36px; color: var(--ink); }
 
 /* ---------- Status pills (collab) ---------- */
 .status-bar { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }

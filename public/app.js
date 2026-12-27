@@ -564,6 +564,7 @@ async function openEditList(profileId) {
   const unsub = onSnapshot(q, (snap) => {
     editItems = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     editItems.sort((a, b) => (a.priority || 999) - (b.priority || 999));
+    fillNewPriorityPicker();
     autoRevertSales(editItems);
     renderEditItems();
   }, snapErr);
@@ -675,8 +676,16 @@ function renderOwnerItem(it) {
 
   const controls = el("div", "item-controls");
   const prioWrap = el("label", "prio-edit", "Priority:");
-  const prioInput = el("input");
-  prioInput.type = "number"; prioInput.min = "1"; prioInput.value = it.priority ?? "";
+  // A picker, not a typed number: it works the same on every phone.
+  const prioInput = el("select");
+  const count = Math.max(editItems.length, it.priority || 1);
+  for (let n = 1; n <= count; n++) {
+    const o = el("option", "", n === 1 ? "1 (top)" : String(n));
+    o.value = String(n);
+    prioInput.appendChild(o);
+  }
+  prioInput.value = String(it.priority || count);
+  prioInput.setAttribute("aria-label", "Priority");
   prioInput.addEventListener("change", () => setPriority(it.id, parseInt(prioInput.value, 10)));
   prioWrap.appendChild(prioInput);
   controls.appendChild(prioWrap);
@@ -732,7 +741,23 @@ function renderOwnerItem(it) {
 }
 
 // add item
-$("#addItemBtn").addEventListener("click", () => $("#addItemForm").classList.toggle("hidden"));
+// Priority choices for a new item: 1..N to slot it in, or the bottom (default).
+function fillNewPriorityPicker() {
+  const sel = $("#f_priority");
+  const keep = sel.value;
+  sel.innerHTML = "";
+  const bottom = el("option", "", "Bottom of list"); bottom.value = ""; sel.appendChild(bottom);
+  for (let n = 1; n <= editItems.length; n++) {
+    const o = el("option", "", n === 1 ? "1 (top — most wanted)" : String(n));
+    o.value = String(n);
+    sel.appendChild(o);
+  }
+  sel.value = keep && Number(keep) <= editItems.length ? keep : "";
+}
+$("#addItemBtn").addEventListener("click", () => {
+  fillNewPriorityPicker();
+  $("#addItemForm").classList.toggle("hidden");
+});
 $("#cancelAddBtn").addEventListener("click", () => { $("#addItemForm").classList.add("hidden"); $("#addItemForm").reset(); $("#f_saleFields").classList.add("hidden"); });
 $("#f_onsale").addEventListener("change", (e) => $("#f_saleFields").classList.toggle("hidden", !e.target.checked));
 $("#addItemForm").addEventListener("submit", async (e) => {

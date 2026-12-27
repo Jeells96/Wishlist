@@ -21,7 +21,7 @@
       if (m && !standalone && !/[?&]invite=/.test(location.search)) location.replace("/?invite=" + m[1]);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <!-- Setup gate: install + notifications (filled in by pwa.js) -->
@@ -119,7 +119,7 @@
             </div>
             <div class="field">
               <label>Priority</label>
-              <input id="f_priority" type="number" min="1" step="1" placeholder="(bottom)" />
+              <select id="f_priority"><option value="">Bottom of list</option></select>
             </div>
           </div>
           <div class="field">
@@ -235,6 +235,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=9"></script>
+  <script type="module" src="app.js?v=10"></script>
 </body>
 </html>
