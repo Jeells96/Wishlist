@@ -77,7 +77,7 @@ function toast(msg) {
 // Modal — a friendlier replacement for window.prompt()
 // Resolves with { key: value } or null if cancelled.
 // ---------------------------------------------------------------------------
-function openModal({ title, hint, fields, submit = "Save" }) {
+function openModal({ title, hint, fields, submit = "Save", cancel = "Cancel" }) {
   return new Promise((resolve) => {
     const overlay = $("#modal"), form = $("#modalForm"), box = $("#modalFields");
     $("#modalTitle").textContent = title;
@@ -100,6 +100,7 @@ function openModal({ title, hint, fields, submit = "Save" }) {
       box.appendChild(wrap);
     });
     $("#modalSubmit").textContent = submit;
+    $("#modalCancel").textContent = cancel;
     overlay.classList.remove("hidden");
     const first = box.querySelector("input, textarea");
     if (first) setTimeout(() => { first.focus(); first.select?.(); }, 40);
@@ -182,6 +183,7 @@ function startProfilesListener() {
   if (profilesUnsub) return;
   profilesUnsub = onSnapshot(profilesCol, (snap) => {
     profilesCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    reconcileSelfProfile();
     // keep whatever picker is on screen fresh
     if (currentView === "mine") renderMyLists();
     if (currentView === "others") renderOthers();
@@ -207,13 +209,86 @@ async function ensureSelfProfile() {
     { merge: true }
   ).catch((e) => console.warn("save profile failed", e));
 }
-$("#nameForm").addEventListener("submit", (e) => {
+
+// --- Identity recovery -----------------------------------------------------
+// A device id lives in localStorage, so clearing browser data used to orphan
+// someone from their own list: the app saw them as a new person, their list
+// showed up under "other people's lists", and they could no longer edit it
+// (and could see collaborators' activity on it). These keep the link intact.
+
+let selfProfileCreated = false;
+const sameName = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+// The profile this device is the person of.
+const findMyProfile = () => profilesCache.find((p) => p.selfDevice === ME) || null;
+
+// Runs on every profiles snapshot: make sure our stored id points at the real
+// document, and only create a profile when this device genuinely has none.
+function reconcileSelfProfile() {
+  if (!myName) return;
+  const mine = findMyProfile();
+  if (mine) {
+    if (mine.id !== myProfileId) {
+      const stray = myProfileId;
+      myProfileId = mine.id;
+      localStorage.setItem("wl_profile_id", myProfileId);
+      if (stray) dropEmptyProfile(stray);
+    }
+    return;
+  }
+  if (!selfProfileCreated) { selfProfileCreated = true; claimOrCreate(); }
+}
+
+// This device has no profile. If a list already exists under the same name,
+// offer it rather than quietly making a second one.
+async function claimOrCreate() {
+  const claimed = await maybeClaimExisting(myName);
+  if (!claimed) ensureSelfProfile();
+}
+
+// Remove a leftover duplicate profile, but only if nothing is on it.
+async function dropEmptyProfile(id) {
+  try {
+    const snap = await getDocs(query(itemsCol, where("profileId", "==", id)));
+    if (snap.size > 0) return;
+    await deleteDoc(doc(profilesCol, id));
+  } catch (e) { /* best effort */ }
+}
+
+// At the name gate: if a list already exists under this name on another
+// device, offer to take it back instead of silently creating a duplicate.
+async function maybeClaimExisting(name) {
+  const match = profilesCache.find((p) =>
+    !p.managed && p.selfDevice && p.selfDevice !== ME && sameName(p.name, name));
+  if (!match) return false;
+  const n = itemCounts[match.id] || 0;
+  const ok = await openModal({
+    title: "Is this your list?",
+    hint: `There's already a list for ${match.name}${n ? ` with ${n} item${n === 1 ? "" : "s"}` : ""}. `
+      + "If that's yours — say from another browser, or before you cleared your history — take it back. "
+      + "Otherwise start a separate list.",
+    fields: [],
+    submit: "Yes, that's mine",
+    cancel: "No, start fresh"
+  });
+  if (!ok) return false;
+  const stray = myProfileId;
+  myProfileId = match.id;
+  localStorage.setItem("wl_profile_id", myProfileId);
+  await updateDoc(doc(profilesCol, match.id), {
+    name, selfDevice: ME, ownerDevice: ME, updatedAt: serverTimestamp()
+  }).catch((e) => console.warn("claim failed", e));
+  if (stray && stray !== match.id) dropEmptyProfile(stray);
+  toast("Welcome back — this is your list again ✓");
+  return true;
+}
+$("#nameForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const v = $("#nameInput").value.trim();
   if (!v) return;
   myName = v;
   localStorage.setItem("wl_name", myName);
-  ensureSelfProfile();
+  const claimed = await maybeClaimExisting(v);
+  if (!claimed) { selfProfileCreated = true; ensureSelfProfile(); }
   startApp();
 });
 
@@ -225,7 +300,6 @@ function startApp() {
   $("#app").classList.remove("hidden");
   $("#whoami").textContent = myName;
   $("#homeName").textContent = myName;
-  ensureSelfProfile();
   startProfilesListener();
   startCountsListener();
   if (!location.hash || location.hash === "#/") route();
@@ -666,6 +740,20 @@ async function openList(profileId) {
   // Only your OWN personal list bounces to edit mode — a list you manage for
   // someone else (e.g. a child) is fully collaborable by you too.
   if (prof && prof.selfDevice === ME) { nav("#/edit/" + profileId); return; }
+  // Never render collaboration data for a list we couldn't identify: we can't
+  // prove the viewer isn't its owner.
+  if (!prof) {
+    $("#listTitle").textContent = "List not found";
+    $(".collab-note").classList.add("hidden");
+    $("#ownerNote").classList.add("hidden");
+    $("#addIdeaBtn").classList.add("hidden");
+    $("#collabItems").innerHTML = "";
+    $("#collabEmpty").classList.remove("hidden");
+    $("#collabEmpty").textContent = "We couldn't find that list. It may have been removed.";
+    return;
+  }
+  $("#addIdeaBtn").classList.remove("hidden");
+  $("#collabEmpty").textContent = "This list is empty right now.";
   $("#listTitle").textContent = `${prof?.name || "List"}'s list`;
 
   // Managed lists you own: you can see everything, so say so instead of
@@ -883,5 +971,9 @@ async function addCollabNote(itemId, text) {
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
+// Load the directory before the gate, so a returning person whose device id
+// was wiped can be offered their existing list instead of a duplicate.
+startProfilesListener();
+startCountsListener();
 if (myName) startApp();
 else showGate();
