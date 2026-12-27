@@ -1,0 +1,20 @@
+# Cloudflare Worker: serves the app from ./public and runs the
+# push-notification API (worker/src). Deploy with: npx wrangler deploy
+name = "wishlist"
+main = "worker/src/index.js"
+compatibility_date = "2025-06-01"
+account_id = "c5d1f3dd6445b4aec35bbbc341bbc0d1"
+workers_dev = true
+
+# The site in ./public is bundled into the Worker by this build step.
+[build]
+command = "node scripts/build-assets.mjs"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "9345bd36ba1c4b7fb3d8643fd0792edf"
+
+[vars]
+VAPID_PUBLIC_KEY = "BL0Gs6Djzf9vQeaD3zEvEnaef8lkakkELz1HulO9O8hH63XO4nOY_2QkVV54IQS5L0TG9Wmt9RZ-H5LQJzV0A1k"
+VAPID_SUBJECT = "https://wishlist.jarens-contests.workers.dev"
+# VAPID_PRIVATE_JWK is a secret: npx wrangler secret put VAPID_PRIVATE_JWK

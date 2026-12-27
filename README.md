@@ -21,39 +21,51 @@ the list's owner.
   manage for someone else are the exception: you can see their coordination,
   since the person they're for isn't using the app.
 
+## App & notifications
+
+Wishlist only runs as an installed home-screen app with notifications on.
+Opening it in a normal browser tab shows step-by-step install instructions for
+that exact phone/browser (iPhone Safari/Chrome/Firefox/Edge, in-app browsers,
+Android Chrome/Samsung/Firefox/Edge, desktop). Opening someone's list follows
+it automatically; mute anyone from the list page or the 🔔 page.
+
+Live at **https://wishlist.jarens-contests.workers.dev** (the old GitHub Pages
+address redirects there).
+
 ## Files
 
-| File | Purpose |
+| Path | Purpose |
 |------|---------|
-| `index.html` | Markup / app shell |
-| `styles.css` | Styling |
-| `app.js` | All app logic (Firebase Firestore) |
-| `firestore.rules` | Security rules — **paste these into the Firebase console** |
-| `firebase.json` | Firebase Hosting + Firestore config |
+| `public/index.html` | App shell |
+| `public/app.js` | App logic (Firebase Firestore) |
+| `public/pwa.js` | Install guide, notification setup, push subscription |
+| `public/sw.js` | Service worker: shows notifications, offline fallback |
+| `public/styles.css` | Styling |
+| `public/icons/` | App icons |
+| `worker/src/index.js` | Cloudflare Worker: serves the site, per-invite manifest, notification API |
+| `worker/src/webpush.js` | Web Push (VAPID signing + payload encryption) |
+| `scripts/build-assets.mjs` | Bundles `public/` into the Worker before deploy |
+| `wrangler.toml` | Worker config (KV namespace, public VAPID key) |
+| `index.html` (root) | GitHub Pages redirect to the Worker |
+| `firestore.rules` | Firestore rules — paste into the Firebase console |
 
 ## Deploying
 
-It's a static site + Firestore. Any static host works, or use Firebase Hosting:
-
 ```bash
-npm install -g firebase-tools
-firebase login
-firebase use work-edfd5
-firebase deploy
+npm install
+npx wrangler deploy
 ```
 
-Or just open `index.html` through a local server (ES-module imports need
-`http://`, not `file://`):
-
-```bash
-npx serve .
-```
+The private VAPID key is a Worker secret (`npx wrangler secret put
+VAPID_PRIVATE_JWK`) and is never committed. Notification subscriptions and
+follows live in Workers KV; wishlist data stays in Firestore.
 
 ## Data model (Firestore)
 
-- `users/{deviceId}` → `{ name }`
-- `items/{itemId}` → `{ ownerId, ownerName, link, description, price, priority,
+- `profiles/{id}` → `{ name, ownerDevice, selfDevice, managed }`
+- `items/{itemId}` → `{ profileId, link, description, price, priority,
   onSale, salePrice, saleDeadline, notes }`
+- `collabItems/{id}` → collaborator ideas *(owner-hidden)*
 - `collab/{itemId}` → `{ bought, boughtBy, splitters[], notes[] }` *(owner-hidden)*
 
 ## A note on "security"

@@ -16,6 +16,7 @@ import {
   getFirestore, collection, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc,
   onSnapshot, query, where, writeBatch, serverTimestamp, arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { initPwa, runSetupGates, api } from "./pwa.js?v=9";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDcc9Xmpyp4SXPYIP4RRUq3tydoKN2dW38",
@@ -302,8 +303,7 @@ function startApp() {
   $("#homeName").textContent = myName;
   startProfilesListener();
   startCountsListener();
-  if (!location.hash || location.hash === "#/") route();
-  else route();
+  if (!consumeInvite()) route();
 }
 $("#homeBtn").addEventListener("click", () => nav("#/"));
 $("#backHomeMine").addEventListener("click", () => nav("#/"));
@@ -312,9 +312,135 @@ document.querySelectorAll("[data-nav]").forEach((b) =>
   b.addEventListener("click", () => nav(b.dataset.nav === "mine" ? "#/mine" : "#/others")));
 
 // ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+// kind "list":   the list itself changed (owner added something, a sale)
+// kind "collab": collaborator activity — must never reach the list's owner
+function notify(profileId, kind, title, body) {
+  const prof = profilesCache.find((p) => p.id === profileId);
+  const exclude = [ME];
+  if (kind === "collab" && prof && !prof.managed) {
+    if (prof.selfDevice) exclude.push(prof.selfDevice);
+    if (prof.ownerDevice) exclude.push(prof.ownerDevice);
+  }
+  api("/notify", { profileId, title, body: body || "", url: "/#/list/" + profileId, exclude })
+    .catch((e) => console.warn("notify failed", e));
+}
+const listName = (id) => profileName(id);
+const possessive = (n) => n + (/s$/i.test(n) ? "'" : "'s");
+
+// Invites arrive as ?invite=<profileId> (from a share link, or baked into the
+// installed app's start URL). Each one opens that list once.
+const INVITE_RE = /^p_[a-z0-9]{2,48}$/;
+function captureInvite() {
+  const params = new URLSearchParams(location.search);
+  const inv = params.get("invite");
+  if (inv && INVITE_RE.test(inv) && !localStorage.getItem("wl_invite_used_" + inv)) {
+    localStorage.setItem("wl_pending_invite", inv);
+  }
+}
+function consumeInvite() {
+  const inv = localStorage.getItem("wl_pending_invite");
+  localStorage.removeItem("wl_pending_invite");
+  if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+  if (!inv) return false;
+  localStorage.setItem("wl_invite_used_" + inv, "1");
+  nav("#/list/" + inv);
+  return true;
+}
+
+$("#bellBtn").addEventListener("click", () => nav("#/notifications"));
+$("#backHomeNotify").addEventListener("click", () => nav("#/"));
+
+// Follow state for the list on screen
+let followState = null;
+function renderFollowToggle() {
+  const btn = $("#followToggle");
+  if (!followState) { $("#followRow").classList.add("hidden"); return; }
+  $("#followRow").classList.remove("hidden");
+  const on = !followState.muted;
+  btn.className = "follow-toggle" + (on ? " on" : "");
+  btn.innerHTML = on
+    ? `<span class="sw"></span><span>🔔 Notifications on for this list</span>`
+    : `<span class="sw"></span><span>🔕 Muted — tap to turn on</span>`;
+}
+async function followList(profileId) {
+  followState = null; renderFollowToggle();
+  try {
+    const r = await api("/follow", { deviceId: ME, profileId });
+    if (listProfileId === profileId) { followState = r; renderFollowToggle(); }
+  } catch (e) { console.warn("follow failed", e); }
+}
+async function setMuted(profileId, muted) {
+  await api("/mute", { deviceId: ME, profileId, muted });
+}
+$("#followToggle").addEventListener("click", async () => {
+  if (!followState || !listProfileId) return;
+  const muted = !followState.muted;
+  followState = { ...followState, muted }; renderFollowToggle();
+  try {
+    await setMuted(listProfileId, muted);
+    toast(muted ? `Muted ${listName(listProfileId)} 🔕` : `You'll get updates about ${listName(listProfileId)} 🔔`);
+  } catch { followState = { ...followState, muted: !muted }; renderFollowToggle(); toast("Couldn't change that — check your connection"); }
+});
+
+async function openNotifications() {
+  showView("notifyView", "notify");
+  const box = $("#followList");
+  box.innerHTML = `<div class="muted">Loading…</div>`;
+  let follows = [];
+  try { follows = (await api(`/follows?deviceId=${encodeURIComponent(ME)}`)).follows || []; }
+  catch { box.innerHTML = `<div class="muted">Couldn't load your notification settings. Check your connection.</div>`; return; }
+  if (currentView !== "notify") return;
+  // Only lists that still exist, and never your own.
+  const rows = follows
+    .map((f) => ({ ...f, prof: profilesCache.find((p) => p.id === f.profileId) }))
+    .filter((f) => f.prof && f.prof.selfDevice !== ME)
+    .sort((a, b) => (a.prof.name || "").localeCompare(b.prof.name || ""));
+  box.innerHTML = "";
+  $("#followEmpty").classList.toggle("hidden", rows.length > 0);
+  rows.forEach((f) => {
+    const row = el("div", "follow-item");
+    const av = el("div", "avatar", esc((f.prof.name || "?")[0].toUpperCase()));
+    av.style.background = avatarColor(f.prof.id);
+    row.appendChild(av);
+    const meta = el("div", "user-meta");
+    meta.appendChild(el("div", "user-name", esc(f.prof.name)));
+    const sub = el("div", "user-count", f.muted ? "Muted" : "Notifications on");
+    meta.appendChild(sub);
+    row.appendChild(meta);
+    const sw = el("button", "switch" + (f.muted ? "" : " on"));
+    sw.type = "button";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", String(!f.muted));
+    sw.setAttribute("aria-label", `Notifications for ${f.prof.name}`);
+    sw.innerHTML = "<span></span>";
+    sw.addEventListener("click", async () => {
+      const muted = !f.muted;
+      f.muted = muted;
+      sw.classList.toggle("on", !muted); sw.setAttribute("aria-checked", String(!muted));
+      sub.textContent = muted ? "Muted" : "Notifications on";
+      try { await setMuted(f.profileId, muted); }
+      catch { f.muted = !muted; sw.classList.toggle("on", muted); sub.textContent = f.muted ? "Muted" : "Notifications on"; toast("Couldn't change that — check your connection"); }
+    });
+    row.appendChild(sw);
+    box.appendChild(row);
+  });
+}
+$("#testNotifyBtn").addEventListener("click", async () => {
+  const b = $("#testNotifyBtn");
+  b.disabled = true;
+  try {
+    const { result } = await api("/test", { deviceId: ME });
+    toast(result === "sent" ? "Sent — it should pop up in a moment" : "Couldn't send it. Try closing and reopening the app.");
+  } catch { toast("Couldn't reach the server"); }
+  b.disabled = false;
+});
+
+// ---------------------------------------------------------------------------
 // Router — each list gets its own hash "page"
 // ---------------------------------------------------------------------------
-const VIEWS = ["homeView", "myListsView", "editListView", "othersView", "listView"];
+const VIEWS = ["homeView", "myListsView", "editListView", "othersView", "listView", "notifyView"];
 let currentView = "home";
 function nav(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 
@@ -328,12 +454,14 @@ window.addEventListener("hashchange", route);
 function route() {
   if (!myName) { showGate(); return; }
   stopScoped();
+  followState = null;
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   switch (parts[0]) {
     case "mine": openMyLists(); break;
     case "edit": openEditList(parts[1]); break;
     case "others": openOthers(); break;
     case "list": openList(parts[1]); break;
+    case "notifications": openNotifications(); break;
     default: showView("homeView", "home");
   }
 }
@@ -447,7 +575,7 @@ $("#backToMine").addEventListener("click", () => nav("#/mine"));
 $("#shareListBtn").addEventListener("click", () => shareList(editProfileId));
 $("#giftCoordBtn").addEventListener("click", () => nav("#/list/" + editProfileId));
 function listUrl(profileId) {
-  return location.origin + location.pathname + "#/list/" + profileId;
+  return location.origin + "/?invite=" + profileId;
 }
 async function fallbackCopy(url) {
   try { await navigator.clipboard.writeText(url); toast("Link copied — paste it to anyone ✓"); }
@@ -593,8 +721,11 @@ function renderOwnerItem(it) {
     if (v !== null && isNaN(v)) { toast("That sale price isn't a number"); return; }
     const deadline = dd.value || null;
     if (deadline && deadline < todayStr()) { toast("Deadline can't be in the past"); return; }
+    const wasOnSale = isActiveSale(it);
     await updateDoc(doc(itemsCol, it.id), { onSale: true, salePrice: v, saleDeadline: deadline });
     toast("Sale saved ✓");
+    if (!wasOnSale) notify(it.profileId, "list", `🏷️ On sale from ${possessive(listName(it.profileId))} list`,
+      it.description + (v !== null ? ` — now ${money(v)}` : "") + (deadline ? ` (until ${deadline})` : ""));
   });
   card.appendChild(sale);
   return card;
@@ -633,6 +764,9 @@ $("#addItemForm").addEventListener("submit", async (e) => {
   $("#f_saleFields").classList.add("hidden");
   $("#addItemForm").classList.add("hidden");
   toast("Added ✓");
+  notify(editProfileId, "list",
+    onSale ? `🏷️ ${possessive(listName(editProfileId))} list: new item on sale` : `${listName(editProfileId)} added to their list`,
+    desc + (onSale && salePrice !== null ? ` — on sale for ${money(salePrice)}` : ""));
 });
 
 async function insertAtPriority(newRef, data, priority) {
@@ -754,6 +888,7 @@ async function openList(profileId) {
   }
   $("#addIdeaBtn").classList.remove("hidden");
   $("#collabEmpty").textContent = "This list is empty right now.";
+  followList(profileId);
   $("#listTitle").textContent = `${prof?.name || "List"}'s list`;
 
   // Managed lists you own: you can see everything, so say so instead of
@@ -903,6 +1038,7 @@ $("#addIdeaForm").addEventListener("submit", async (e) => {
   $("#addIdeaForm").reset();
   $("#addIdeaForm").classList.add("hidden");
   toast("Idea added 💡");
+  notify(listProfileId, "collab", `💡 New gift idea for ${listName(listProfileId)}`, `${myName} suggested “${desc}”`);
 });
 async function deleteIdea(id) {
   if (!await confirmModal("Delete this idea?", "Only you can remove an idea you added.")) return;
@@ -933,6 +1069,8 @@ async function markBought(itemId) {
     boughtBy: { id: ME, name: who, markedBy: myName }
   });
   toast("Marked as bought ✓");
+  notify(listProfileId, "collab", `🎁 Gift claimed for ${listName(listProfileId)}`,
+    `${who} bought “${itemTitle(itemId)}”`);
 }
 async function undoBought(itemId) {
   await updateDoc(doc(collabCol, itemId), { bought: false, boughtBy: null });
@@ -955,6 +1093,8 @@ async function addSplit(itemId) {
   splitters.push({ id: ME, name: myName, amount });
   await updateDoc(ref, { splitters });
   toast("You're in on the split 🤝");
+  notify(listProfileId, "collab", `🤝 Split offer for ${listName(listProfileId)}`,
+    `${myName} will split “${itemTitle(itemId)}”${amount ? ` (${money(amount)})` : ""}`);
 }
 async function removeSplit(itemId) {
   const ref = doc(collabCol, itemId);
@@ -966,13 +1106,24 @@ async function removeSplit(itemId) {
 async function addCollabNote(itemId, text) {
   const ref = await ensureCollab(itemId);
   await updateDoc(ref, { notes: arrayUnion({ id: ME, name: myName, text, ts: Date.now() }) });
+  notify(listProfileId, "collab", `💬 ${myName} on ${possessive(listName(listProfileId))} list`,
+    `“${itemTitle(itemId)}”: ${text}`);
+}
+function itemTitle(itemId) {
+  const it = ownerItemsCache.find((i) => i.id === itemId) || ideaItemsCache.find((i) => i.id === itemId);
+  return it ? it.description : "a gift";
 }
 
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
-// Load the directory before the gate, so a returning person whose device id
-// was wiped can be offered their existing list instead of a duplicate.
+// 1. Must be installed to the home screen, with notifications on.
+// 2. Then load the directory before the name gate, so a returning person whose
+//    device id is new (a fresh install has its own storage) can be offered
+//    their existing list instead of a duplicate.
+initPwa({ deviceId: ME });
+captureInvite();
+await runSetupGates();
 startProfilesListener();
 startCountsListener();
 if (myName) startApp();
