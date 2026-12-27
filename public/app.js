@@ -724,10 +724,14 @@ function renderEditItems() {
 }
 
 // --- the price/desc/notes top block, shared everywhere ---
-function itemTop(it, badgeText, badgeSale) {
+// The badge spells out the rank ("#1 priority") so it's clear the order is
+// deliberate, not just the order things were added.
+function itemTop(it, badgeText, badgeSale, badgeLabel = "priority") {
   const top = el("div", "item-top");
-  const badge = el("div", "prio-badge", esc(badgeText));
-  if (badgeSale) badge.style.background = "var(--sale)";
+  const num = typeof badgeText === "number" ? "#" + badgeText : badgeText;
+  const badge = el("div", "prio-badge" + (badgeSale ? " sale" : "") + (badgeText === 1 ? " top" : ""),
+    `<span class="prio-num">${esc(num)}</span><span class="prio-lbl">${esc(badgeLabel)}</span>`);
+  badge.title = typeof badgeText === "number" ? `Priority ${badgeText}` : badgeLabel;
   top.appendChild(badge);
   const body = el("div", "item-body");
   const descText = esc(it.description || "Untitled");
@@ -1055,6 +1059,10 @@ function renderCollab() {
   box.innerHTML = "";
   const total = ownerItemsCache.length + ideaItemsCache.length;
   $("#collabEmpty").classList.toggle("hidden", total > 0);
+  if (ownerItemsCache.length > 1) {
+    const who = profileName(listProfileId);
+    box.appendChild(el("div", "rank-note", `⭐ Ranked by ${esc(who)} — <b>#1</b> is what ${esc(who)} wants most.`));
+  }
   ownerItemsCache.forEach((it) => box.appendChild(renderCollabCard(it, false)));
   if (ideaItemsCache.length) {
     box.appendChild(el("div", "section-label", "💡 Ideas added by collaborators"));
@@ -1069,7 +1077,7 @@ function renderCollabCard(it, isIdea) {
   const card = el("div", "item" + (active ? " on-sale" : "") + (isIdea ? " idea" : ""));
   const inner = el("div", bought ? "bought-overlay" : "");
 
-  inner.appendChild(itemTop(it, isIdea ? "💡" : (it.priority ?? "–"), active));
+  inner.appendChild(itemTop(it, isIdea ? "💡" : (it.priority ?? "–"), active, isIdea ? "idea" : "priority"));
   if (isIdea) inner.appendChild(el("div", "idea-by", `Idea from ${esc(it.createdByName || "a collaborator")}`));
 
   // status pills

@@ -143,11 +143,16 @@ body {
 }
 .item-top { display: flex; align-items: flex-start; gap: 12px; }
 .prio-badge {
-  flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%;
-  background: #ecebfd; color: var(--brand); font-weight: 700;
-  display: flex; align-items: center; justify-content: center; font-size: 13px;
+  flex: 0 0 auto; min-width: 54px; padding: 6px 6px 5px; border-radius: 12px;
+  background: #ecebfd; color: var(--brand);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
 }
-.item.on-sale .prio-badge { background: #ffe0ea; color: var(--sale); }
+.prio-num { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }
+.prio-lbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; margin-top: 3px; opacity: .8; }
+.prio-badge.top { background: var(--brand); color: #fff; }
+.item.on-sale .prio-badge, .prio-badge.sale { background: #ffe0ea; color: var(--sale); }
+.item.on-sale .prio-badge.top, .prio-badge.sale.top { background: var(--sale); color: #fff; }
+.rank-note { font-size: 13.5px; color: var(--muted); margin: 0 2px 2px; }
 .item-body { flex: 1; min-width: 0; }
 .item-desc { font-weight: 700; font-size: 16px; word-break: break-word; }
 .desc-link { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1.5px; }
