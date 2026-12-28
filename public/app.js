@@ -14,7 +14,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import {
   getFirestore, collection, doc, setDoc, getDoc, getDocs, deleteDoc, updateDoc,
-  onSnapshot, query, where, writeBatch, serverTimestamp, arrayUnion
+  onSnapshot, query, where, writeBatch, serverTimestamp, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { initPwa, runSetupGates, api, setIconBadge } from "./pwa.js?v=11";
 
@@ -78,7 +78,36 @@ function toast(msg) {
 // Modal — a friendlier replacement for window.prompt()
 // Resolves with { key: value } or null if cancelled.
 // ---------------------------------------------------------------------------
-function openModal({ title, hint, fields, submit = "Save", cancel = "Cancel" }) {
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// "01-28" -> "January 28"
+const fmtBirthday = (b) => {
+  if (!/^\d{2}-\d{2}$/.test(b || "")) return "";
+  const [m, d] = b.split("-").map(Number);
+  return `${MONTHS[m - 1]} ${d}`;
+};
+function birthdayPicker(value) {
+  const wrap = el("div", "bday-pick");
+  const [m0, d0] = /^\d{2}-\d{2}$/.test(value || "") ? value.split("-").map(Number) : [0, 0];
+  const month = el("select"); month.setAttribute("aria-label", "Month");
+  month.innerHTML = `<option value="">Month</option>` + MONTHS.map((n, i) => `<option value="${i + 1}">${n}</option>`).join("");
+  const day = el("select"); day.setAttribute("aria-label", "Day");
+  const fillDays = () => {
+    const keep = day.value || (d0 ? String(d0) : "");
+    const n = month.value ? DAYS_IN[month.value - 1] : 31;
+    day.innerHTML = `<option value="">Day</option>` + Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("");
+    if (keep && Number(keep) <= n) day.value = keep;
+  };
+  if (m0) month.value = String(m0);
+  fillDays();
+  month.addEventListener("change", fillDays);
+  month.required = day.required = true;
+  wrap.append(month, day);
+  wrap.getValue = () => month.value && day.value ? `${String(month.value).padStart(2, "0")}-${String(day.value).padStart(2, "0")}` : "";
+  return wrap;
+}
+
+function openModal({ title, hint, fields, submit = "Save", cancel = "Cancel", locked = false }) {
   return new Promise((resolve) => {
     const overlay = $("#modal"), form = $("#modalForm"), box = $("#modalFields");
     $("#modalTitle").textContent = title;
@@ -89,6 +118,13 @@ function openModal({ title, hint, fields, submit = "Save", cancel = "Cancel" }) 
     fields.forEach((f) => {
       const wrap = el("div", "field");
       wrap.appendChild(el("label", null, esc(f.label)));
+      if (f.type === "birthday") {
+        const pick = birthdayPicker(f.value);
+        pick.dataset.key = f.key;
+        wrap.appendChild(pick);
+        box.appendChild(wrap);
+        return;
+      }
       const inp = el(f.type === "textarea" ? "textarea" : "input");
       if (f.type === "textarea") inp.rows = 3;
       else inp.type = f.type || "text";
@@ -102,8 +138,9 @@ function openModal({ title, hint, fields, submit = "Save", cancel = "Cancel" }) 
     });
     $("#modalSubmit").textContent = submit;
     $("#modalCancel").textContent = cancel;
+    $("#modalCancel").classList.toggle("hidden", locked); // locked = must be answered
     overlay.classList.remove("hidden");
-    const first = box.querySelector("input, textarea");
+    const first = box.querySelector("input, textarea, select");
     if (first) setTimeout(() => { first.focus(); first.select?.(); }, 40);
 
     const close = (result) => {
@@ -115,12 +152,12 @@ function openModal({ title, hint, fields, submit = "Save", cancel = "Cancel" }) 
     form.onsubmit = (e) => {
       e.preventDefault();
       const out = {};
-      box.querySelectorAll("[data-key]").forEach((i) => { out[i.dataset.key] = i.value.trim(); });
+      box.querySelectorAll("[data-key]").forEach((i) => { out[i.dataset.key] = i.getValue ? i.getValue() : i.value.trim(); });
       close(out);
     };
     $("#modalCancel").onclick = () => close(null);
-    overlay.onclick = (e) => { if (e.target === overlay) close(null); };
-    document.onkeydown = (e) => { if (e.key === "Escape") close(null); };
+    overlay.onclick = (e) => { if (e.target === overlay && !locked) close(null); };
+    document.onkeydown = (e) => { if (e.key === "Escape" && !locked) close(null); };
   });
 }
 
@@ -185,6 +222,8 @@ function startProfilesListener() {
   profilesUnsub = onSnapshot(profilesCol, (snap) => {
     profilesCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     reconcileSelfProfile();
+    askMissingBirthdays();
+    refreshFamilyUI();
     // keep whatever picker is on screen fresh
     if (currentView === "mine") renderMyLists();
     if (currentView === "others") renderOthers();
@@ -210,6 +249,121 @@ async function ensureSelfProfile() {
     { merge: true }
   ).catch((e) => console.warn("save profile failed", e));
 }
+
+// --- Required birthdays -----------------------------------------------------
+// Everyone (and every list someone manages, e.g. kids) needs a birthday so
+// people following the list get a reminder a month before.
+let birthdayAsking = false;
+async function askMissingBirthdays() {
+  if (!myName || birthdayAsking) return;
+  const mine = findMyProfile();
+  if (!mine) return; // still creating / claiming the profile
+  const missing = [mine, ...profilesCache.filter((p) => p.managed && p.ownerDevice === ME)]
+    .filter((p) => !/^\d{2}-\d{2}$/.test(p.birthday || ""));
+  if (!missing.length) return;
+  if (!$("#modal").classList.contains("hidden")) { setTimeout(askMissingBirthdays, 1500); return; }
+  birthdayAsking = true;
+  try {
+    for (const p of missing) {
+      const self = p.id === mine.id;
+      const r = await openModal({
+        title: self ? "When's your birthday?" : `When's ${p.name}'s birthday?`,
+        hint: self
+          ? "People following your list will get a reminder about a month before. Just the month and day."
+          : `You manage ${p.name}'s list. People following it will get a reminder about a month before.`,
+        fields: [{ key: "bday", label: "Birthday", type: "birthday" }],
+        submit: "Save birthday",
+        locked: true
+      });
+      if (r && r.bday) await updateDoc(doc(profilesCol, p.id), { birthday: r.bday }).catch((e) => console.warn(e));
+    }
+  } finally { birthdayAsking = false; }
+}
+async function changeBirthday(profileId) {
+  const p = profilesCache.find((x) => x.id === profileId);
+  if (!p) return;
+  const self = p.selfDevice === ME;
+  const r = await openModal({
+    title: self ? "Your birthday" : `${p.name}'s birthday`,
+    fields: [{ key: "bday", label: "Birthday", type: "birthday", value: p.birthday }],
+    submit: "Save"
+  });
+  if (!r || !r.bday) return;
+  await updateDoc(doc(profilesCol, profileId), { birthday: r.bday });
+  toast("Birthday saved 🎂");
+  updateBirthdayButton();
+}
+function updateBirthdayButton() {
+  const p = profilesCache.find((x) => x.id === editProfileId);
+  const b = $("#bdayBtn");
+  if (!p) { b.classList.add("hidden"); return; }
+  b.classList.remove("hidden");
+  b.textContent = p.birthday ? `🎂 ${fmtBirthday(p.birthday)} · change` : "🎂 Add birthday";
+}
+
+// --- Family setup (Jaren only) --------------------------------------------
+// Moms/dads and their kids drive Mother's/Father's Day reminders. Nobody else
+// sees this page or these settings.
+const ADMIN_PROFILE_ID = "p_7yzd27j6k6xmx0qfjju";
+const isAdmin = () => findMyProfile()?.id === ADMIN_PROFILE_ID;
+function refreshFamilyUI() {
+  $("#familyCard").classList.toggle("hidden", !isAdmin());
+  if (currentView === "family") renderFamily();
+}
+function openFamily() {
+  if (!isAdmin()) { nav("#/"); return; }
+  showView("familyView", "family");
+  renderFamily();
+}
+function renderFamily() {
+  const box = $("#familyList");
+  if (box.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return; // don't yank a picker mid-choice
+  box.innerHTML = "";
+  const people = [...profilesCache].filter((p) => p.name).sort((a, b) => a.name.localeCompare(b.name));
+  people.forEach((p) => {
+    const card = el("div", "family-item");
+    const head = el("div", "family-head");
+    const av = el("div", "avatar", esc(p.name[0].toUpperCase()));
+    av.style.background = avatarColor(p.id);
+    head.appendChild(av);
+    const meta = el("div", "user-meta");
+    meta.appendChild(el("div", "user-name", esc(p.name) + (p.managed ? ` <span class="muted" style="font-weight:500;font-size:13px">(no phone)</span>` : "")));
+    meta.appendChild(el("div", "user-count", p.birthday ? `🎂 ${fmtBirthday(p.birthday)}` : "🎂 birthday not entered yet"));
+    head.appendChild(meta);
+    const role = el("select", "role-pick");
+    role.setAttribute("aria-label", `Role for ${p.name}`);
+    role.innerHTML = `<option value="">—</option><option value="mother">Mom</option><option value="father">Dad</option>`;
+    role.value = p.parentRole || "";
+    role.addEventListener("change", async () => {
+      await updateDoc(doc(profilesCol, p.id), { parentRole: role.value || null });
+      toast(role.value ? `${p.name} marked as ${role.value === "mother" ? "a mom" : "a dad"} ✓` : "Saved ✓");
+    });
+    head.appendChild(role);
+    card.appendChild(head);
+    if (p.parentRole) {
+      const kidsBox = el("div", "kids-box");
+      kidsBox.appendChild(el("div", "note-who", `${esc(p.name)}'s kids — they get the ${p.parentRole === "mother" ? "Mother's" : "Father's"} Day reminder:`));
+      const chips = el("div", "kid-chips");
+      const kids = new Set(Array.isArray(p.kids) ? p.kids : []);
+      people.filter((k) => k.id !== p.id).forEach((k) => {
+        const chip = el("label", "kid-chip" + (kids.has(k.id) ? " on" : ""));
+        const cb = el("input"); cb.type = "checkbox"; cb.checked = kids.has(k.id);
+        chip.appendChild(cb);
+        chip.appendChild(document.createTextNode(" " + k.name));
+        cb.addEventListener("change", async () => {
+          chip.classList.toggle("on", cb.checked);
+          await updateDoc(doc(profilesCol, p.id), { kids: cb.checked ? arrayUnion(k.id) : arrayRemove(k.id) });
+        });
+        chips.appendChild(chip);
+      });
+      kidsBox.appendChild(chips);
+      card.appendChild(kidsBox);
+    }
+    box.appendChild(card);
+  });
+}
+$("#familyCard").addEventListener("click", () => nav("#/family"));
+$("#backHomeFamily").addEventListener("click", () => nav("#/"));
 
 // --- Identity recovery -----------------------------------------------------
 // A device id lives in localStorage, so clearing browser data used to orphan
@@ -304,6 +458,7 @@ function startApp() {
   startProfilesListener();
   startCountsListener();
   refreshLog();
+  api("/tick", {}).catch(() => {}); // lets the server run today's gift reminders
   if (!consumeInvite()) route();
 }
 $("#homeBtn").addEventListener("click", () => nav("#/"));
@@ -524,7 +679,7 @@ $("#testNotifyBtn").addEventListener("click", async () => {
 // ---------------------------------------------------------------------------
 // Router — each list gets its own hash "page"
 // ---------------------------------------------------------------------------
-const VIEWS = ["homeView", "myListsView", "editListView", "othersView", "listView", "notifyView"];
+const VIEWS = ["homeView", "myListsView", "editListView", "othersView", "listView", "notifyView", "familyView"];
 let currentView = "home";
 function nav(hash) { if (location.hash === hash) route(); else location.hash = hash; }
 
@@ -546,6 +701,7 @@ function route() {
     case "others": openOthers(); break;
     case "list": openList(parts[1]); break;
     case "notifications": openNotifications(); break;
+    case "family": openFamily(); break;
     default: showView("homeView", "home");
   }
 }
@@ -608,15 +764,18 @@ $("#addManagedBtn").addEventListener("click", async () => {
   const r = await openModal({
     title: "New list for someone",
     hint: "For people who don't have a phone — you'll manage this list for them.",
-    fields: [{ key: "name", label: "Their name", placeholder: "e.g. Ellie", required: true }],
+    fields: [
+      { key: "name", label: "Their name", placeholder: "e.g. Ellie", required: true },
+      { key: "bday", label: "Their birthday", type: "birthday" }
+    ],
     submit: "Create list"
   });
   if (!r) return;
   const name = r.name;
-  if (!name || !name.trim()) return;
+  if (!name || !name.trim() || !r.bday) return;
   const id = rid("p_");
   await setDoc(doc(profilesCol, id), {
-    name: name.trim(), ownerDevice: ME, selfDevice: null, managed: true,
+    name: name.trim(), ownerDevice: ME, selfDevice: null, managed: true, birthday: r.bday,
     createdBy: ME, createdAt: serverTimestamp()
   });
   toast("List created ✓");
@@ -641,6 +800,7 @@ async function openEditList(profileId) {
 
   $("#editListTitle").textContent = (prof?.selfDevice === ME ? "My Wishlist" : (prof?.name || "List"));
   $("#managedActions").classList.toggle("hidden", !(prof && prof.managed));
+  updateBirthdayButton();
   $("#addItemForm").classList.add("hidden");
   $("#addItemForm").reset();
 
@@ -658,6 +818,7 @@ async function openEditList(profileId) {
 $("#backToMine").addEventListener("click", () => nav("#/mine"));
 
 $("#shareListBtn").addEventListener("click", () => shareList(editProfileId));
+$("#bdayBtn").addEventListener("click", () => changeBirthday(editProfileId));
 $("#giftCoordBtn").addEventListener("click", () => nav("#/list/" + editProfileId));
 function listUrl(profileId) {
   return location.origin + "/?invite=" + profileId;
@@ -1010,6 +1171,7 @@ async function openList(profileId) {
   // prove the viewer isn't its owner.
   if (!prof) {
     $("#listTitle").textContent = "List not found";
+    $("#listBday").classList.add("hidden");
     $(".collab-note").classList.add("hidden");
     $("#ownerNote").classList.add("hidden");
     $("#addIdeaBtn").classList.add("hidden");
@@ -1022,6 +1184,8 @@ async function openList(profileId) {
   $("#collabEmpty").textContent = "This list is empty right now.";
   followList(profileId);
   $("#listTitle").textContent = `${prof?.name || "List"}'s list`;
+  $("#listBday").classList.toggle("hidden", !prof.birthday);
+  $("#listBday").textContent = prof.birthday ? `🎂 Birthday: ${fmtBirthday(prof.birthday)}` : "";
 
   // Managed lists you own: you can see everything, so say so instead of
   // promising the owner can't see it.

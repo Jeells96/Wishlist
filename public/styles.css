@@ -356,3 +356,25 @@ body {
 .log-body { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .log-time { font-size: 12px; color: #9a9eb0; margin-top: 2px; }
 .section-title { margin: 28px 0 4px; font-size: 17px; }
+
+/* ---------- Birthdays + family setup ---------- */
+.bday-pick { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; }
+.bday-pick select, .role-pick {
+  padding: 11px 34px 11px 13px; font-size: 16px; font-family: inherit; color: var(--ink);
+  border: 1.5px solid var(--line); border-radius: 10px; width: 100%; -webkit-appearance: none; appearance: none;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%236b7083%27 stroke-width=%273%27%3E%3Cpath d=%27M6 9l6 6 6-6%27/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+.list-bday { font-size: 14px; font-weight: 600; color: #a0527a; margin: -4px 0 10px; }
+.family-list { display: grid; gap: 10px; margin-top: 14px; }
+.family-item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.family-head { display: flex; align-items: center; gap: 12px; }
+.family-head .user-meta { flex: 1; min-width: 0; }
+.role-pick { width: 96px; flex: none; padding: 8px 28px 8px 10px; }
+.kids-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.kid-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.kid-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 999px;
+  border: 1.5px solid var(--line); font-size: 14px; font-weight: 600; cursor: pointer; background: #fff;
+}
+.kid-chip input { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; }
+.kid-chip.on { border-color: var(--brand); background: #f3f1ff; color: var(--brand); }

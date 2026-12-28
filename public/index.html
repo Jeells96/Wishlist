@@ -21,7 +21,7 @@
       if (m && !standalone && !/[?&]invite=/.test(location.search)) location.replace("/?invite=" + m[1]);
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <!-- Setup gate: install + notifications (filled in by pwa.js) -->
@@ -68,6 +68,11 @@
             <div class="home-card-title">My Lists</div>
             <div class="home-card-sub">Your wishlist &amp; lists you manage for others</div>
           </button>
+          <button class="home-card hidden" id="familyCard">
+            <div class="home-card-icon">👪</div>
+            <div class="home-card-title">Family Setup</div>
+            <div class="home-card-sub">Moms, dads &amp; kids for holiday reminders (only you see this)</div>
+          </button>
           <button class="home-card" data-nav="others">
             <div class="home-card-icon">👥</div>
             <div class="home-card-title">View Other Lists</div>
@@ -96,6 +101,7 @@
         </div>
         <div class="managed-actions">
           <button class="btn btn-share btn-sm" id="shareListBtn">🔗 Share my list</button>
+          <button class="btn btn-ghost btn-sm bday-btn" id="bdayBtn" type="button"></button>
         </div>
         <div id="managedActions" class="managed-actions hidden">
           <button class="btn btn-share btn-sm" id="giftCoordBtn">🤝 Gift coordination</button>
@@ -168,6 +174,7 @@
           <h2 class="view-title" id="listTitle"></h2>
           <button class="btn btn-primary" id="addIdeaBtn">💡 Add idea</button>
         </div>
+        <div class="list-bday hidden" id="listBday"></div>
         <div class="follow-row hidden" id="followRow">
           <button class="follow-toggle" id="followToggle" type="button"></button>
         </div>
@@ -200,6 +207,16 @@
 
         <div id="collabItems" class="items"></div>
         <div id="collabEmpty" class="empty hidden">This list is empty right now.</div>
+      </section>
+
+      <!-- Family setup (admin only) -->
+      <section id="familyView" class="view hidden">
+        <div class="view-head">
+          <button class="btn btn-ghost btn-sm" id="backHomeFamily">← Home</button>
+          <h2 class="view-title">Family Setup</h2>
+        </div>
+        <p class="muted">Only you can see this page. Mark who's a mom or dad, then tick their kids. About a month before Mother's Day and Father's Day, only those kids get a reminder — for a kid without a phone, whoever manages their list gets it. Birthdays and Christmas go to everyone following a list.</p>
+        <div id="familyList" class="family-list"></div>
       </section>
 
       <!-- Notification settings -->
@@ -243,6 +260,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=15"></script>
 </body>
 </html>

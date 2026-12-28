@@ -9,6 +9,7 @@
 //   g:<deviceId>:<profileId>       same fact, indexed by device for the settings page
 
 import { sendPush } from "./webpush.js";
+import { runReminders } from "./reminders.js";
 import ASSETS from "./assets.gen.js"; // ./public, bundled by scripts/build-assets.mjs
 
 const decoded = new Map();
@@ -231,6 +232,25 @@ async function handleApi(request, env, ctx, url) {
     return json({ result });
   }
 
+  // The app pings this when opened; the reminder check runs at most once a
+  // day (stand-in for a cron schedule, which this account has no room for).
+  if (path === "/tick" && request.method === "POST") {
+    const day = new Date().toISOString().slice(0, 10);
+    if (await env.KV.get(`tick:${day}`)) return json({ ran: false });
+    await env.KV.put(`tick:${day}`, "1", { expirationTtl: 3 * 86400 });
+    ctx.waitUntil(runReminders(env, new Date(), { listAll, getFollow, deliver })
+      .then((sent) => console.log("reminders", JSON.stringify(sent)))
+      .catch((e) => console.log("reminders failed", e && e.stack)));
+    return json({ ran: true });
+  }
+
+  // Local testing only: run the daily reminders as if today were b.today.
+  if (path === "/__reminders" && request.method === "POST" && env.ALLOW_LOCAL_PUSH === "1") {
+    const b = await readJson(request);
+    const sent = await runReminders(env, new Date(b.today + "T15:00:00Z"), { listAll, getFollow, deliver });
+    return json({ sent });
+  }
+
   if (path === "/log" && request.method === "GET") {
     const d = url.searchParams.get("deviceId") || "";
     if (!DEVICE_RE.test(d)) return bad("bad deviceId");
@@ -266,6 +286,13 @@ async function handleApi(request, env, ctx, url) {
 // Entry
 // ---------------------------------------------------------------------------
 export default {
+  // Daily cron (see wrangler.toml): birthday / holiday gift reminders.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env, new Date(event.scheduledTime), { listAll, getFollow, deliver })
+      .then((sent) => console.log("reminders", JSON.stringify(sent)))
+      .catch((e) => console.log("reminders failed", e && e.stack)));
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 

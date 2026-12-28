@@ -14,7 +14,15 @@ command = "node scripts/build-assets.mjs"
 binding = "KV"
 id = "9345bd36ba1c4b7fb3d8643fd0792edf"
 
+# Birthday/holiday reminders run once a day, the first time someone opens the
+# app (POST /api/tick). The account's free cron slots are full; if one frees
+# up, adding this makes it run on a fixed schedule instead:
+#   [triggers]
+#   crons = ["0 15 * * *"]
+
 [vars]
 VAPID_PUBLIC_KEY = "BL0Gs6Djzf9vQeaD3zEvEnaef8lkakkELz1HulO9O8hH63XO4nOY_2QkVV54IQS5L0TG9Wmt9RZ-H5LQJzV0A1k"
 VAPID_SUBJECT = "https://wishlist.jarens-contests.workers.dev"
+FIREBASE_PROJECT = "work-edfd5"
+FIREBASE_API_KEY = "AIzaSyDcc9Xmpyp4SXPYIP4RRUq3tydoKN2dW38"
 # VAPID_PRIVATE_JWK is a secret: npx wrangler secret put VAPID_PRIVATE_JWK
