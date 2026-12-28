@@ -9,7 +9,7 @@
 //   g:<deviceId>:<profileId>       same fact, indexed by device for the settings page
 
 import { sendPush } from "./webpush.js";
-import { runReminders } from "./reminders.js";
+import { runReminders, loadProfiles } from "./reminders.js";
 import ASSETS from "./assets.gen.js"; // ./public, bundled by scripts/build-assets.mjs
 
 const decoded = new Map();
@@ -230,6 +230,36 @@ async function handleApi(request, env, ctx, url) {
       tag: "test"
     });
     return json({ result });
+  }
+
+  // A new person finished setting up: tell Jaren (once per person) so he can
+  // place them in Family Setup. Checked against Firestore so it can't be spoofed
+  // into arbitrary messages.
+  if (path === "/joined" && request.method === "POST") {
+    const b = await readJson(request);
+    if (!b || !PROFILE_RE.test(b.profileId || "")) return bad("bad profileId");
+    if (b.profileId === env.ADMIN_PROFILE_ID) return json({ ok: true });
+    if (await env.KV.get(`joined:${b.profileId}`)) return json({ ok: true });
+    ctx.waitUntil((async () => {
+      let profiles = [];
+      for (let i = 0; i < 3; i++) { // the new profile may take a moment to be readable
+        profiles = await loadProfiles(env);
+        if (profiles.some((p) => p.id === b.profileId)) break;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      const who = profiles.find((p) => p.id === b.profileId);
+      const admin = profiles.find((p) => p.id === env.ADMIN_PROFILE_ID);
+      if (!who || who.managed || !who.name || !admin || !admin.selfDevice) return;
+      if (who.selfDevice && who.selfDevice === admin.selfDevice) return;
+      if (await env.KV.get(`joined:${b.profileId}`)) return;
+      await env.KV.put(`joined:${b.profileId}`, "1");
+      await deliver(env, admin.selfDevice, {
+        title: `👋 ${who.name} just joined Wishlist`,
+        body: "Tap to add them in Family Setup (mom, dad, kid or spouse).",
+        url: "/#/family", tag: `joined-${b.profileId}`
+      });
+    })().catch((e) => console.log("joined failed", e && e.message)));
+    return json({ ok: true });
   }
 
   // The app pings this when opened; the reminder check runs at most once a

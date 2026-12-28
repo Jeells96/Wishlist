@@ -244,10 +244,12 @@ async function ensureSelfProfile() {
     myProfileId = rid("p_");
     localStorage.setItem("wl_profile_id", myProfileId);
   }
-  setDoc(doc(profilesCol, myProfileId),
+  const id = myProfileId;
+  setDoc(doc(profilesCol, id),
     { name: myName, ownerDevice: ME, selfDevice: ME, managed: false, updatedAt: serverTimestamp() },
     { merge: true }
-  ).catch((e) => console.warn("save profile failed", e));
+  ).then(() => api("/joined", { profileId: id }).catch(() => {})) // lets Jaren know someone new is here
+    .catch((e) => console.warn("save profile failed", e));
 }
 
 // --- Required birthdays -----------------------------------------------------
@@ -335,7 +337,9 @@ function renderFamily() {
     role.innerHTML = `<option value="">—</option><option value="mother">Mom</option><option value="father">Dad</option>`;
     role.value = p.parentRole || "";
     role.addEventListener("change", async () => {
+      role.blur(); // let the page redraw right away so the picker below appears
       await updateDoc(doc(profilesCol, p.id), { parentRole: role.value || null });
+      renderFamily();
       toast(role.value ? `${p.name} marked as ${role.value === "mother" ? "a mom" : "a dad"} ✓` : "Saved ✓");
     });
     head.appendChild(role);
@@ -351,8 +355,7 @@ function renderReminderPicker(parent, people) {
   const kidsBox = el("div", "kids-box");
   kidsBox.appendChild(el("div", "kids-title", `${parent.parentRole === "mother" ? "💐" : "👔"} Who gets the ${day} reminder for ${esc(parent.name)}?`));
   kidsBox.appendChild(el("div", "kids-help",
-    `Tick ${esc(parent.name)}'s kids. A kid without a phone needs a list first (button below) — the reminder then goes to whoever manages it. ` +
-    `You can also tick a spouse to remind them on the kids' behalf.`));
+    `Tick ${esc(parent.name)}'s kids and spouse. A kid without a phone needs a list first (button below) — their reminder goes to whoever manages that list.`));
   const chips = el("div", "kid-chips");
   const picked = new Set(Array.isArray(parent.kids) ? parent.kids : []);
   people.filter((k) => k.id !== parent.id).forEach((k) => {
@@ -395,7 +398,7 @@ function renderReminderPicker(parent, people) {
   sum.innerHTML = going.size
     ? "✅ Reminder goes to: " + [...going].map(([n, forKids]) => `<b>${esc(n)}</b>${forKids.length ? ` (for ${esc(forKids.join(", "))})` : ""}`).join(", ")
     : "⚠️ Nobody will get this reminder yet.";
-  if (skipped.length) sum.innerHTML += `<div class="kids-skip">Skipped: ${skipped.map(esc).join("; ")}. Tick a spouse to remind them on the kids' behalf.</div>`;
+  if (skipped.length) sum.innerHTML += `<div class="kids-skip">Skipped: ${skipped.map(esc).join("; ")}. Tick ${esc(parent.name)}'s spouse so someone still gets it.</div>`;
   kidsBox.appendChild(sum);
   return kidsBox;
 }
