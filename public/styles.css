@@ -378,3 +378,9 @@ body {
 }
 .kid-chip input { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; }
 .kid-chip.on { border-color: var(--brand); background: #f3f1ff; color: var(--brand); }
+.kids-title { font-weight: 700; font-size: 14.5px; }
+.kids-help { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+.add-kid-btn { margin-top: 10px; }
+.kids-summary { margin-top: 12px; font-size: 13.5px; padding: 9px 11px; border-radius: 10px; background: #eefaf3; color: #17633f; line-height: 1.45; }
+.kids-summary.none { background: #fff6e5; color: #8a5a00; }
+.kids-skip { margin-top: 4px; color: var(--muted); font-size: 12.5px; }

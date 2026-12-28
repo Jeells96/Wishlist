@@ -340,28 +340,66 @@ function renderFamily() {
     });
     head.appendChild(role);
     card.appendChild(head);
-    if (p.parentRole) {
-      const kidsBox = el("div", "kids-box");
-      kidsBox.appendChild(el("div", "note-who", `${esc(p.name)}'s kids — they get the ${p.parentRole === "mother" ? "Mother's" : "Father's"} Day reminder:`));
-      const chips = el("div", "kid-chips");
-      const kids = new Set(Array.isArray(p.kids) ? p.kids : []);
-      people.filter((k) => k.id !== p.id).forEach((k) => {
-        const chip = el("label", "kid-chip" + (kids.has(k.id) ? " on" : ""));
-        const cb = el("input"); cb.type = "checkbox"; cb.checked = kids.has(k.id);
-        chip.appendChild(cb);
-        chip.appendChild(document.createTextNode(" " + k.name));
-        cb.addEventListener("change", async () => {
-          chip.classList.toggle("on", cb.checked);
-          await updateDoc(doc(profilesCol, p.id), { kids: cb.checked ? arrayUnion(k.id) : arrayRemove(k.id) });
-        });
-        chips.appendChild(chip);
-      });
-      kidsBox.appendChild(chips);
-      card.appendChild(kidsBox);
-    }
+    if (p.parentRole) card.appendChild(renderReminderPicker(p, people));
     box.appendChild(card);
   });
 }
+// Who a phoneless kid's reminder goes to: whoever manages their list.
+const managerOf = (kid) => profilesCache.find((x) => x.selfDevice && x.selfDevice === kid.ownerDevice) || null;
+function renderReminderPicker(parent, people) {
+  const day = parent.parentRole === "mother" ? "Mother's Day" : "Father's Day";
+  const kidsBox = el("div", "kids-box");
+  kidsBox.appendChild(el("div", "kids-title", `${parent.parentRole === "mother" ? "💐" : "👔"} Who gets the ${day} reminder for ${esc(parent.name)}?`));
+  kidsBox.appendChild(el("div", "kids-help",
+    `Tick ${esc(parent.name)}'s kids. A kid without a phone needs a list first (button below) — the reminder then goes to whoever manages it. ` +
+    `You can also tick a spouse to remind them on the kids' behalf.`));
+  const chips = el("div", "kid-chips");
+  const picked = new Set(Array.isArray(parent.kids) ? parent.kids : []);
+  people.filter((k) => k.id !== parent.id).forEach((k) => {
+    const chip = el("label", "kid-chip" + (picked.has(k.id) ? " on" : ""));
+    const cb = el("input"); cb.type = "checkbox"; cb.checked = picked.has(k.id);
+    chip.appendChild(cb);
+    chip.appendChild(document.createTextNode(" " + k.name + (k.managed ? " (no phone)" : "")));
+    cb.addEventListener("change", async () => {
+      chip.classList.toggle("on", cb.checked);
+      await updateDoc(doc(profilesCol, parent.id), { kids: cb.checked ? arrayUnion(k.id) : arrayRemove(k.id) });
+    });
+    chips.appendChild(chip);
+  });
+  kidsBox.appendChild(chips);
+
+  const add = el("button", "btn btn-ghost btn-sm add-kid-btn", "+ Add a kid without a phone");
+  add.type = "button";
+  add.addEventListener("click", async () => {
+    const id = await createManagedList(`Add ${parent.name}'s kid`, "Makes a list you manage for them (like any list for someone without a phone).");
+    if (!id) return;
+    await updateDoc(doc(profilesCol, parent.id), { kids: arrayUnion(id) });
+    toast(`Added ✓ — ${day} reminders for ${parent.name} will come to you for them`);
+  });
+  kidsBox.appendChild(add);
+
+  // Plain-English summary of who will actually be reminded.
+  const parentDevices = new Set([parent.selfDevice, parent.ownerDevice].filter(Boolean));
+  const going = new Map(), skipped = [];
+  [...picked].map((id) => profilesCache.find((x) => x.id === id)).filter(Boolean).forEach((k) => {
+    const to = k.managed ? managerOf(k) : k;
+    if (!to) { skipped.push(`${k.name} (their list's manager isn't set up)`); return; }
+    if (parentDevices.has(to.selfDevice)) {
+      skipped.push(k.managed ? `${k.name} — ${parent.name} manages their list, and can't be reminded about their own day` : k.name);
+      return;
+    }
+    if (!going.has(to.name)) going.set(to.name, []);
+    if (k.managed) going.get(to.name).push(k.name);
+  });
+  const sum = el("div", "kids-summary" + (going.size ? "" : " none"));
+  sum.innerHTML = going.size
+    ? "✅ Reminder goes to: " + [...going].map(([n, forKids]) => `<b>${esc(n)}</b>${forKids.length ? ` (for ${esc(forKids.join(", "))})` : ""}`).join(", ")
+    : "⚠️ Nobody will get this reminder yet.";
+  if (skipped.length) sum.innerHTML += `<div class="kids-skip">Skipped: ${skipped.map(esc).join("; ")}. Tick a spouse to remind them on the kids' behalf.</div>`;
+  kidsBox.appendChild(sum);
+  return kidsBox;
+}
+
 $("#familyCard").addEventListener("click", () => nav("#/family"));
 $("#backHomeFamily").addEventListener("click", () => nav("#/"));
 
@@ -760,24 +798,26 @@ function renderMyLists() {
     box.appendChild(row);
   });
 }
-$("#addManagedBtn").addEventListener("click", async () => {
+async function createManagedList(title = "New list for someone", hint = "For people who don't have a phone — you'll manage this list for them.") {
   const r = await openModal({
-    title: "New list for someone",
-    hint: "For people who don't have a phone — you'll manage this list for them.",
+    title, hint,
     fields: [
       { key: "name", label: "Their name", placeholder: "e.g. Ellie", required: true },
       { key: "bday", label: "Their birthday", type: "birthday" }
     ],
     submit: "Create list"
   });
-  if (!r) return;
-  const name = r.name;
-  if (!name || !name.trim() || !r.bday) return;
+  if (!r || !r.name || !r.name.trim() || !r.bday) return null;
   const id = rid("p_");
   await setDoc(doc(profilesCol, id), {
-    name: name.trim(), ownerDevice: ME, selfDevice: null, managed: true, birthday: r.bday,
+    name: r.name.trim(), ownerDevice: ME, selfDevice: null, managed: true, birthday: r.bday,
     createdBy: ME, createdAt: serverTimestamp()
   });
+  return id;
+}
+$("#addManagedBtn").addEventListener("click", async () => {
+  const id = await createManagedList();
+  if (!id) return;
   toast("List created ✓");
   nav("#/edit/" + id);
 });
